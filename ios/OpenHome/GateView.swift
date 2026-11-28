@@ -210,10 +210,7 @@ struct GateView: View {
                     .font(.title2.weight(.medium))
                     .foregroundStyle(.secondary)
                     .frame(width: 32) }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(resource.name).font(.title2.weight(.semibold)).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading)
-                    if model.busyID == resource.id { Text("正在处理…").font(.subheadline).foregroundStyle(.secondary) }
-                }
+                Text(resource.name).font(.title2.weight(.semibold)).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading)
               }
               .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
               .contentShape(Rectangle())

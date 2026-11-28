@@ -474,32 +474,11 @@ enum OpenHomeUnlockFeedback {
     static func began() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
     static func succeeded() {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        player = try? AVAudioPlayer(data: sound)
+        guard let url = Bundle.main.url(forResource: "unlock-click", withExtension: "wav") else { return }
+        player = try? AVAudioPlayer(contentsOf: url)
         player?.play()
     }
     static func failed() { UINotificationFeedbackGenerator().notificationOccurred(.error) }
-    // A short original two-tone cue, synthesized once in memory; no system
-    // keyboard sound IDs, asset downloads or background audio capability.
-    private static let sound: Data = {
-        let rate = 22_050
-        let count = Int(Double(rate) * 0.24)
-        var data = Data()
-        func text(_ value: String) { data.append(contentsOf: value.utf8) }
-        func number<T: FixedWidthInteger>(_ value: T) { var little = value.littleEndian; withUnsafeBytes(of: &little) { data.append(contentsOf: $0) } }
-        text("RIFF"); number(UInt32(36 + count * 2)); text("WAVEfmt "); number(UInt32(16))
-        number(UInt16(1)); number(UInt16(1)); number(UInt32(rate)); number(UInt32(rate * 2)); number(UInt16(2)); number(UInt16(16))
-        text("data"); number(UInt32(count * 2))
-        for index in 0..<count {
-            let time = Double(index) / Double(rate)
-            let first = time < 0.10
-            let local = first ? time : time - 0.10
-            let duration = first ? 0.10 : 0.14
-            let envelope = sin(.pi * min(1, local / duration))
-            let sample = sin(2 * .pi * (first ? 660.0 : 880.0) * local) * envelope * 0.18
-            number(Int16(sample * Double(Int16.max)))
-        }
-        return data
-    }()
 }
 
 struct OpenHomeUnavailable: View {

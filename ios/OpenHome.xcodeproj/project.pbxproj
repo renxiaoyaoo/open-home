@@ -17,6 +17,7 @@
 		A9000000000000000000000B = {isa = XCConfigurationList; buildConfigurations = (A9000000000000000000000A, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = "Debug-Free"; };
 
 /* Begin PBXBuildFile section */
+        A80000000000000000000001 = {isa = PBXBuildFile; fileRef = A80000000000000000000002; };
 		A00100000000000000000001 /* OpenHomeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00100000000000000000001 /* OpenHomeApp.swift */; };
 		A00100000000000000000002 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00100000000000000000002 /* AppModel.swift */; };
 		A00100000000000000000003 /* Domain.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00100000000000000000003 /* Domain.swift */; };
@@ -50,6 +51,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+        A80000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = Resources/unlock-click.wav; sourceTree = "<group>"; };
 		B00100000000000000000001 /* OpenHomeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenHomeApp.swift; sourceTree = "<group>"; };
 		B00100000000000000000002 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		B00100000000000000000003 /* Domain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Domain.swift; sourceTree = "<group>"; };
@@ -87,20 +89,24 @@
 
 /* Begin PBXGroup section */
 		F00200000000000000000001 = {isa = PBXGroup; children = (F00300000000000000000001 /* OpenHome */, F00300000000000000000002 /* OpenHomeLiveActivity */, A90000000000000000000004 /* OpenHomeUITests */, F00300000000000000000004 /* Config */, F00300000000000000000003 /* Products */, ); sourceTree = "<group>"; };
-		F00300000000000000000001 /* OpenHome */ = {isa = PBXGroup; path = OpenHome; sourceTree = "<group>"; children = (B00100000000000000000001, B00100000000000000000002, B00100000000000000000003, B00100000000000000000004, B00100000000000000000005, B00100000000000000000006, B00100000000000000000007, B00100000000000000000008, B00100000000000000000009, B00100000000000000000010, B00100000000000000000011, B00100000000000000000012, B00100000000000000000013, B00100000000000000000014, B00100000000000000000015, B00100000000000000000020, B00100000000000000000016, B00100000000000000000017, B00100000000000000000018, B00100000000000000000019, ); };
+		F00300000000000000000001 /* OpenHome */ = {isa = PBXGroup; path = OpenHome; sourceTree = "<group>"; children = (A80000000000000000000002, B00100000000000000000001, B00100000000000000000002, B00100000000000000000003, B00100000000000000000004, B00100000000000000000005, B00100000000000000000006, B00100000000000000000007, B00100000000000000000008, B00100000000000000000009, B00100000000000000000010, B00100000000000000000011, B00100000000000000000012, B00100000000000000000013, B00100000000000000000014, B00100000000000000000015, B00100000000000000000020, B00100000000000000000016, B00100000000000000000017, B00100000000000000000018, B00100000000000000000019, ); };
 		F00300000000000000000002 /* OpenHomeLiveActivity */ = {isa = PBXGroup; path = OpenHomeLiveActivity; sourceTree = "<group>"; children = (B00200000000000000000001, B00200000000000000000002, B00200000000000000000003, ); };
 		F00300000000000000000003 /* Products */ = {isa = PBXGroup; children = (C00100000000000000000001, C00200000000000000000001, A90000000000000000000003, ); name = Products; sourceTree = "<group>"; };
 		F00300000000000000000004 /* Config */ = {isa = PBXGroup; path = Config; sourceTree = "<group>"; children = (B00400000000000000000001, B00400000000000000000002, B00400000000000000000003, ); };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		E00100000000000000000001 /* OpenHome */ = {isa = PBXNativeTarget; buildConfigurationList = F00500000000000000000001; buildPhases = (D00400000000000000000001, D00300000000000000000001, D00200000000000000000001, ); buildRules = (); dependencies = (D00500000000000000000001, ); name = OpenHome; productName = OpenHome; productReference = C00100000000000000000001; productType = "com.apple.product-type.application"; };
+		E00100000000000000000001 /* OpenHome */ = {isa = PBXNativeTarget; buildConfigurationList = F00500000000000000000001; buildPhases = (A80000000000000000000003, D00400000000000000000001, D00300000000000000000001, D00200000000000000000001, ); buildRules = (); dependencies = (D00500000000000000000001, ); name = OpenHome; productName = OpenHome; productReference = C00100000000000000000001; productType = "com.apple.product-type.application"; };
 		E00200000000000000000001 /* OpenHomeLiveActivity */ = {isa = PBXNativeTarget; buildConfigurationList = F00500000000000000000002; buildPhases = (D00400000000000000000002, D00300000000000000000002, ); buildRules = (); dependencies = (); name = OpenHomeLiveActivity; productName = OpenHomeLiveActivity; productReference = C00200000000000000000001; productType = "com.apple.product-type.app-extension"; };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
 		F00100000000000000000001 /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2660; LastUpgradeCheck = 2660; TargetAttributes = {E00100000000000000000001 = {CreatedOnToolsVersion = 26.0; }; E00200000000000000000001 = {CreatedOnToolsVersion = 26.0; }; A90000000000000000000005 = {CreatedOnToolsVersion = 26.0; TestTargetID = E00100000000000000000001; }; }; }; buildConfigurationList = F00500000000000000000003; compatibilityVersion = "Xcode 15.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = F00200000000000000000001; productRefGroup = F00300000000000000000003; projectDirPath = ""; projectRoot = ""; targets = (E00100000000000000000001, E00200000000000000000001, A90000000000000000000005, ); };
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+        A80000000000000000000003 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A80000000000000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		D00400000000000000000001 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00100000000000000000001, A00100000000000000000002, A00100000000000000000003, A00100000000000000000004, A00100000000000000000005, A00100000000000000000006, A00100000000000000000007, A00100000000000000000008, A00100000000000000000009, A00100000000000000000010, A00100000000000000000011, A00100000000000000000012, A00100000000000000000013, A00100000000000000000014, A00100000000000000000015, A00100000000000000000016, A00100000000000000000017, ); runOnlyForDeploymentPostprocessing = 0; };

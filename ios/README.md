@@ -84,3 +84,11 @@ cannot exercise Keychain-backed activation. A skipped fixture test is not a
 passed integration test. Inspect the retained XCTest screenshots and runtime
 results before delivery; this fixture does not verify physical opening or
 current provider favorite policy.
+
+## Unlock sound
+
+`OpenHome/Resources/unlock-click.wav` is a 0.55-second excerpt (1.18–1.73s),
+resampled to mono 22.05 kHz with short fades, of Joseph SARDIN’s
+[Lock, sound 191](https://bigsoundbank.com/lock-s0191.html), released under
+[CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+It is bundled locally and plays only after confirmed opening success.
