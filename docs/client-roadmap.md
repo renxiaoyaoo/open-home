@@ -118,6 +118,8 @@ widgets, and shortcuts. Credentials stay in Keychain.
 Rows are in priority order. Task IDs remain stable; task 6 (finer device/module
 permissions) has been removed from this backlog. This is the single current
 priority list; implementation work requires its own applicable verification.
+Task 13 is newly recorded with its priority not yet assigned; the existing
+eleven-task order remains unchanged.
 
 | Priority | Task ID | Remaining work | Status and completion boundary |
 | --- | --- | --- | --- |
@@ -132,6 +134,7 @@ priority list; implementation work requires its own applicable verification.
 | 9 | 5 | Validate Full signing, Push, remote Live Activities and release-signing capabilities. | Full compilation passes; paid-team signing and capability validation await a paid Apple Developer account. |
 | 10 | 7 | Complete native OpenLock live video through the provider's native media SDK. | Audit existing implementation and complete missing playback/lifecycle behavior; no Web video gateway. |
 | 11 | 9 | Complete on-device provider adapters for all four modules. | Shared provider interfaces and adapter installation support exist; audit and complete actual direct-mode adapters, authentication and operations per module. |
+| Unassigned | 13 | Add delivery guest access with an expiring share link, multi-door selection, aggregate entrance opening, revocation and audit logs. | Requirements recorded below; implementation not started. Automatic delivery-chat sending requires platform feasibility verification. |
 
 The first usable release is: connect to OpenHome, show common access resources,
 perform one-tap access, display temporary codes, and expose selected resources
@@ -150,3 +153,36 @@ one upstream vendor:
 - Brand and vendor names stay out of public code, docs, and identifiers. The
   public tree must not publish another company's marks. A vendor id can be an
   opaque value supplied outside this repository.
+
+## Task 13 scope: delivery guest access
+
+Let an owner prepare and share temporary access after a courier is assigned,
+so the courier can open the authorized doors on arrival without waiting for
+the owner to send a short-lived password at that moment.
+
+- Select multiple authorized doors; do not restrict a grant to two doors.
+- Each selected door permits two successful opening requests, tracked
+  independently. Exhausting one door must not consume another door's allowance.
+- The link expires 90 minutes after creation. The owner can revoke it early;
+  all exhausted allowances also leave it unusable for further openings.
+- A single explicit "Open entrance gates" action asks the backend to open all
+  entrance gates selected for that grant which still have an allowance. Return
+  per-door outcomes and remaining allowances; do not report partial success as
+  complete success. Other selected doors, including unit doors, remain available
+  through their authorized actions.
+- Opening or previewing the link must not open doors or consume allowances.
+  Enforce expiry, revocation and per-door limits on the server. Scope the guest
+  token to this grant without disclosing owner or provider credentials.
+- Prevent concurrent clicks or request retries from exceeding the two-use
+  limit. Define timeout/unknown-outcome accounting before implementation; do
+  not automatically repeat successful opens when a batch partly fails. Provider
+  acceptance is not proof that the physical door opened.
+- Keep owner-visible audit logs for creation, revocation and opening attempts,
+  including timestamps, grant/door references, per-door results and allowance
+  changes. Never log raw share tokens, passwords or provider credentials. This
+  scoped audit requirement supplements the existing ordinary-open behavior;
+  it is not a resource cache.
+- Start with manually sharing the link in the courier conversation. Investigate
+  assisted sharing and automatic sending after courier assignment separately;
+  platform event access and permission to message the correct conversation are
+  unverified, so automatic sending is not a promised capability.
