@@ -96,7 +96,7 @@ struct LockView: View {
                         infoRow("更新时间", detail.batteryUpdatedAt.map { displayTime($0) } ?? "未知")
                     } header: {
                         HStack(alignment: .firstTextBaseline) {
-                            Text(detail.name ?? model.devices.first(where: { $0.id == model.selectedDeviceID })?.name ?? "智能门锁").font(.title3.weight(.semibold)).foregroundStyle(.primary).textCase(nil)
+                            OpenHomeResourceTitle(title: detail.name ?? model.devices.first(where: { $0.id == model.selectedDeviceID })?.name ?? "智能门锁")
                             Spacer()
                             if model.devices.count > 1 {
                                 Menu { ForEach(model.devices) { device in Button(device.name) { Task { await model.select(device.id) } } } } label: { Image(systemName: "chevron.up.chevron.down") }

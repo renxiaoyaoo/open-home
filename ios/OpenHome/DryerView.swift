@@ -147,7 +147,7 @@ struct DryerView: View {
                         infoRow("程序", value.programName ?? "未选择程序")
                         infoRow("更新时间", "未知")
                     } header: {
-                        Text(value.name).font(.title3.weight(.semibold)).foregroundStyle(.primary).textCase(nil)
+                        OpenHomeResourceTitle(title: value.name)
                     }
                     Section {
                         HStack(spacing: 12) {

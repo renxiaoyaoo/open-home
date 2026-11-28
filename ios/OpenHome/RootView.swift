@@ -448,6 +448,13 @@ private struct ModuleUnavailableView: View {
     }
 }
 
+struct OpenHomeResourceTitle: View {
+    let title: String
+    var body: some View {
+        Text(title).font(.title3.weight(.semibold)).foregroundStyle(Color.primary).textCase(nil)
+    }
+}
+
 struct OpenHomeNotice: View {
     enum Kind { case success, error, neutral }
     let message: String

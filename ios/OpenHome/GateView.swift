@@ -141,34 +141,26 @@ struct GateView: View {
                 OpenHomeUnavailable(title: "还没有门禁", systemImage: "door.left.hand.closed", description: model.message, actionTitle: "重试") { Task { await model.load() } }
             }
             else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
-                        ForEach(communities, id: \.name) { group in
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack(alignment: .firstTextBaseline) {
-                                    Text(group.name).font(.title3.weight(.semibold)).foregroundStyle(.primary)
-                                    Spacer()
-                                    Button("全部") { managingCommunity = group.name }.font(.body)
+                List {
+                    ForEach(communities, id: \.name) { group in
+                        Section {
+                            if group.items.isEmpty {
+                                Text("暂无常用").foregroundStyle(.secondary)
+                            } else {
+                                ForEach(group.items) { resource in
+                                    gateButton(resource).listRowInsets(EdgeInsets())
                                 }
-                                .padding(.horizontal, 4)
-                                VStack(spacing: 0) {
-                                    if group.items.isEmpty {
-                                        Text("暂无常用").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                                    } else {
-                                        ForEach(Array(group.items.enumerated()), id: \.element.id) { index, resource in
-                                            gateButton(resource)
-                                            if index < group.items.count - 1 { Divider().padding(.leading, 18) }
-                                        }
-                                    }
-                                }
-                                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+                            }
+                        } header: {
+                            HStack(alignment: .firstTextBaseline) {
+                                OpenHomeResourceTitle(title: group.name)
+                                Spacer()
+                                Button("全部") { managingCommunity = group.name }.font(.body).textCase(nil)
                             }
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
                 }
-                .background(Color(uiColor: .systemGroupedBackground))
+                .listStyle(.insetGrouped)
             }
         }
         .overlay(alignment: .bottom) { if let message = model.message { OpenHomeNotice(message: message, kind: model.noticeKind, prominent: model.prominentNotice).padding(16) } }

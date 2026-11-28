@@ -173,7 +173,7 @@ struct VehicleView: View {
     }
     private func moduleTitle(_ title: String, @ViewBuilder trailing: () -> some View) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.title3.weight(.semibold)).foregroundStyle(.primary).textCase(nil)
+            OpenHomeResourceTitle(title: title)
             Spacer()
             trailing().textCase(nil)
         }
