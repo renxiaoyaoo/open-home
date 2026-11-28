@@ -115,32 +115,30 @@ widgets, and shortcuts. Credentials stay in Keychain.
 
 ## Prioritized remaining backlog
 
-Rows are in priority order. Task IDs remain stable; task 6 (finer device/module
-permissions) has been removed from this backlog. This is the single current
-priority list; implementation work requires its own applicable verification.
-Task 13 is newly recorded with its priority not yet assigned; the existing
-eleven-task order remains unchanged.
+Task numbers are their priority, from 1 to 12; there is no separate task ID.
+This is the single current priority list; implementation work requires its own
+applicable verification.
 
-| Priority | Task ID | Remaining work | Status and completion boundary |
-| --- | --- | --- | --- |
-| 1 | 2 | Verify the provider's maximum common-door count, including whether it is nine. | Unverified server policy; reference-client strings alone are insufficient. |
-| 2 | 3 | Verify automatic replacement selection and ordering after a common-door removal. | Replacement is observed; its choice and priority remain unknown. |
-| 3 | 4 | Verify common-door behavior for accounts with fewer than three authorized doors. | Untested; do not impose a universal minimum locally. |
-| 4 | 10 | Unify iOS UI/UX across modules and unify Web UI/UX across modules. | Review navigation, hierarchy, list layout, timestamps, loading, empty/error states, accessibility and operation feedback within each platform's shared design. |
-| 5 | 11 | Make door-opening feedback more prominent within the unified UX, with sound and haptics. | Assess existing feedback and complete gaps without creating a separate UX system. Give immediate tap/loading feedback, stronger confirmed-success feedback with sound and success haptics, and clear failure feedback with error haptics. Play success sound only after provider confirmation; retain duplicate-request protection. |
-| 6 | 12 | Improve system loading, API latency and state-refresh speed, especially at app launch and for OpenGate. | Measure the current path and verify improvements. Prioritize quickly available door controls, fast operations and immediate feedback; preserve authoritative state and avoid unnecessary caches. |
-| 7 | 8 | Complete iOS system entry points: App Intents, Control Center, Lock Screen, widgets and Shortcuts. | Some implementation exists; audit and complete missing user journeys with selected resources and secure credentials. |
-| 8 | 1 | Add vendor choice per module, multiple accounts per vendor and aggregated resources. | Not started; see the scope below. |
-| 9 | 5 | Validate Full signing, Push, remote Live Activities and release-signing capabilities. | Full compilation passes; paid-team signing and capability validation await a paid Apple Developer account. |
-| 10 | 7 | Complete native OpenLock live video through the provider's native media SDK. | Audit existing implementation and complete missing playback/lifecycle behavior; no Web video gateway. |
-| 11 | 9 | Complete on-device provider adapters for all four modules. | Shared provider interfaces and adapter installation support exist; audit and complete actual direct-mode adapters, authentication and operations per module. |
-| Unassigned | 13 | Add delivery guest access with an expiring share link, multi-door selection, aggregate entrance opening, revocation and audit logs. | Requirements recorded below; implementation not started. Automatic delivery-chat sending requires platform feasibility verification. |
+| Number / priority | Remaining work | Status and completion boundary |
+| --- | --- | --- |
+| 1 | Verify the provider's maximum common-door count, including whether it is nine. | Unverified server policy; reference-client strings alone are insufficient. |
+| 2 | Verify automatic replacement selection and ordering after a common-door removal. | Replacement is observed; its choice and priority remain unknown. |
+| 3 | Verify common-door behavior for accounts with fewer than three authorized doors. | Untested; do not impose a universal minimum locally. |
+| 4 | Unify iOS UI/UX across modules and unify Web UI/UX across modules. | Review navigation, hierarchy, list layout, timestamps, loading, empty/error states, accessibility and operation feedback within each platform's shared design. |
+| 5 | Make door-opening feedback more prominent within the unified UX, with sound and haptics. | Assess existing feedback and complete gaps without creating a separate UX system. Give immediate tap/loading feedback, stronger confirmed-success feedback with sound and success haptics, and clear failure feedback with error haptics. Play success sound only after provider confirmation; retain duplicate-request protection. |
+| 6 | Add delivery guest access with an expiring share link, multi-door selection, aggregate entrance opening, revocation and audit logs. | Requirements recorded below; implementation not started. Automatic delivery-chat sending requires platform feasibility verification. |
+| 7 | Improve system loading, API latency and state-refresh speed, especially at app launch and for OpenGate. | Measure the current path and verify improvements. Prioritize quickly available door controls, fast operations and immediate feedback; preserve authoritative state and avoid unnecessary caches. |
+| 8 | Complete iOS system entry points: App Intents, Control Center, Lock Screen, widgets and Shortcuts. | Some implementation exists; audit and complete missing user journeys with selected resources and secure credentials. |
+| 9 | Add vendor choice per module, multiple accounts per vendor and aggregated resources. | Not started; see the scope below. |
+| 10 | Validate Full signing, Push, remote Live Activities and release-signing capabilities. | Full compilation passes; paid-team signing and capability validation await a paid Apple Developer account. |
+| 11 | Complete native OpenLock live video through the provider's native media SDK. | Audit existing implementation and complete missing playback/lifecycle behavior; no Web video gateway. |
+| 12 | Complete on-device provider adapters for all four modules. | Shared provider interfaces and adapter installation support exist; audit and complete actual direct-mode adapters, authentication and operations per module. |
 
 The first usable release is: connect to OpenHome, show common access resources,
 perform one-tap access, display temporary codes, and expose selected resources
 through Control Center.
 
-## Task 1 scope: vendor choice per module
+## Task 9 scope: vendor choice per module
 
 Not started. Follow the priority list above when scheduling implementation.
 
@@ -154,7 +152,7 @@ one upstream vendor:
   public tree must not publish another company's marks. A vendor id can be an
   opaque value supplied outside this repository.
 
-## Task 13 scope: delivery guest access
+## Task 6 scope: delivery guest access
 
 Let an owner prepare and share temporary access after a courier is assigned,
 so the courier can open the authorized doors on arrival without waiting for
