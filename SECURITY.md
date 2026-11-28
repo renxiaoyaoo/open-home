@@ -1,7 +1,9 @@
 # Security
 
 Temporary delivery links are bearer capabilities scoped to selected doors,
-two uses per door and a fixed 90-minute expiry. Owners can revoke them early.
+two uses per door and a server-enforced 60–180 minute expiry in 30-minute steps
+(default 90). Owners can revoke them early. Regeneration revalidates current
+access and creates independent authorization without extending existing links.
 Never send a link to an unintended recipient: forwarding it transfers its
 remaining authority. Grant targets are encrypted at rest; raw link secrets and
 provider credentials are excluded from audit events. Unknown provider outcomes

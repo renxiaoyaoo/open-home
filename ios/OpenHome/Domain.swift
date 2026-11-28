@@ -53,6 +53,7 @@ struct GuestGrant: Decodable, Sendable, Identifiable {
     let id: String
     let createdAt: Double
     let expiresAt: Double
+    let durationMinutes: Int
     let revokedAt: Double?
     let state: String
     let doors: [GuestGrantDoor]

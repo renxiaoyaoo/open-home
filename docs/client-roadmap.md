@@ -126,7 +126,7 @@ applicable verification.
 | 3 | Verify common-door behavior for accounts with fewer than three authorized doors. | Untested; do not impose a universal minimum locally. |
 | 4 | Unify iOS UI/UX across modules and unify Web UI/UX across modules. | In progress: shared notices, native resource titles/list headers, accessible gate buttons and aligned information rows are implemented. Four-module browser/simulator checks pass; a complete design/accessibility audit remains. |
 | 5 | Make door-opening feedback more prominent within the unified UX, with sound and haptics. | Implemented and deployed/installed: shared prominent success/error feedback and confirmed-success audio/haptics. iOS uses a bundled latch recording and spinner without processing text. Fake opening tests and device launch/log checks pass; physical opening/acoustic confirmation is not claimed. |
-| 6 | Add delivery guest access with an expiring share link, multi-door selection, aggregate entrance opening, revocation and audit logs. | Manual-link flow deployed: durable grants, owner clients, public guest page, multi-door aggregation, two uses per door, 90-minute expiry, revocation and audit. Offline and loopback browser flows pass; no real opening performed. Automatic delivery-chat sending still requires platform feasibility verification. |
+| 6 | Add delivery guest access with an expiring share link, multi-door selection, aggregate entrance opening, revocation and audit logs. | Manual-link flow deployed: durable grants, owner clients, public guest page, multi-door aggregation, two uses per door, selectable expiry (1–3 hours, default 1.5), configuration reuse, revocation and audit. Offline and loopback browser flows pass; no real opening performed. Automatic delivery-chat sending still requires platform feasibility verification. |
 | 7 | Improve system loading, API latency and state-refresh speed, especially at app launch and for OpenGate. | Measure the current path and verify improvements. Prioritize quickly available door controls, fast operations and immediate feedback; preserve authoritative state and avoid unnecessary caches. |
 | 8 | Complete iOS system entry points: App Intents, Control Center, Lock Screen, widgets and Shortcuts. | Some implementation exists; audit and complete missing user journeys with selected resources and secure credentials. |
 | 9 | Add vendor choice per module, multiple accounts per vendor and aggregated resources. | Not started; see the scope below. |
@@ -161,7 +161,10 @@ the owner to send a short-lived password at that moment.
 - Select multiple authorized doors; do not restrict a grant to two doors.
 - Each selected door permits two successful opening requests, tracked
   independently. Exhausting one door must not consume another door's allowance.
-- The link expires 90 minutes after creation. The owner can revoke it early;
+- The owner selects 1–3 hours in half-hour steps, defaulting to 1.5 hours.
+  Each record supports one-tap regeneration with the same doors, entrance
+  grouping and duration; new links get independent expiry and quotas.
+  The owner can revoke it early;
   all exhausted allowances also leave it unusable for further openings.
 - A single explicit "Open entrance gates" action asks the backend to open all
   entrance gates selected for that grant which still have an allowance. Return
@@ -194,8 +197,8 @@ Share secrets stay in the URL fragment until the page reads and removes it;
 subsequent requests use a bearer header with credentials omitted. They are not
 included in preview requests, referrers, owner list responses or audit events.
 
-Grant targets are encrypted, durable authorization data with a 90-minute
-lifetime, not a resource cache. Each opening first reserves an allowance and
+Grant targets are encrypted, durable authorization data with a server-enforced
+selectable lifetime, not a resource cache. Each opening first reserves an allowance and
 records its attempt in one atomic SQL statement. Successful, pending and unknown
 outcomes consume quota; an explicit provider rejection releases that attempt's
 reservation. Requests with an already-seen per-door operation key never dispatch
@@ -254,3 +257,16 @@ checked through a short attached console session without observed crash markers.
   evidence for replacement choice/ordering. Full paid-team signing and
   automatic delivery-chat sending remain unverified. These limits are not
   resolved by the current deployment.
+
+### Selectable validity and configuration reuse
+
+Owner Web and iOS provide a stepped 1–3 hour slider (30-minute steps, default
+1.5 hours). Creating a link keeps the form selection; every persisted grant also
+provides one-tap regeneration for a later visit, including expired/revoked
+records. The server revalidates every selected door, copies entrance grouping
+and duration, and issues a new secret with fresh expiry and two uses per door.
+Existing links retain their own state; no local resource cache or template table
+is added. Tests cover all five durations, invalid intervals, independent tokens,
+revoked-template reuse and refusal when a selected door is no longer available.
+The signed simulator flow covers duration selection and one-tap regeneration;
+loopback browser checks cover bounds, defaults, retained selections and reuse.

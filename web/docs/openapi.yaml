@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenHome API
-  version: 1.2.0
+  version: 1.3.0
   description: Provider-neutral APIs backed by encrypted provider-scoped server sessions.
 servers: [{ url: "https://your-open-home.example/api/v1" }]
 security: [{ deviceToken: [] }, { accessBoundary: [] }]
@@ -9,8 +9,25 @@ paths:
   /guest-grants:
     get: { summary: List temporary delivery grants without share secrets, responses: { "200": { description: Most recent 100 grants with per-door remaining allowances } } }
     post:
-      summary: Create a multi-door grant valid for 90 minutes with two uses per door
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [doors], properties: { doors: { type: array, minItems: 1, maxItems: 100, items: { type: object, required: [id, entrance], properties: { id: { type: string }, entrance: { type: boolean, description: Include this door in the aggregate entrance action } } } } } } } } }
+      summary: Create a multi-door grant or regenerate a prior configuration
+      description: New grants accept doors and durationMinutes (60, 90, 120, 150 or 180; default 90). Pass templateGrantId instead of doors to reuse a previous grant's doors, entrance grouping and duration. Every creation revalidates current access and issues an independent token, expiry and two uses per door.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                doors:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, entrance]
+                    properties:
+                      id: { type: string }
+                      entrance: { type: boolean }
+                durationMinutes: { type: integer, enum: [60, 90, 120, 150, 180] }
+                templateGrantId: { type: string }
       responses: { "200": { description: Grant and its one-time-displayed share URL whose secret is in the fragment }, "400": { description: Invalid selection } }
   /guest-grants/{grantId}:
     delete: { summary: Revoke a grant before its expiry, parameters: [{ $ref: "#/components/parameters/grantId" }], responses: { "200": { description: Revoked grant } } }

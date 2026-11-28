@@ -348,9 +348,11 @@ private struct GuestAccessManagementView: View {
     @State private var busy = false
     @State private var message: String?
     @State private var revoking: GuestGrant?
+    @State private var durationMinutes = 90.0
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             List {
                 Section {
                     ForEach(doors) { door in
@@ -370,15 +372,23 @@ private struct GuestAccessManagementView: View {
                                 .accessibilityIdentifier("guest-entrance-\(door.id)")
                         }
                     }
+                    VStack(alignment: .leading, spacing: 8) {
+                        LabeledContent("有效期", value: "\(durationMinutes / 60) 小时")
+                        Slider(value: $durationMinutes, in: 60...180, step: 30) {
+                            Text("有效期")
+                        } minimumValueLabel: { Text("1 小时") } maximumValueLabel: { Text("3 小时") }
+                        .accessibilityValue("\(durationMinutes / 60) 小时")
+                        .accessibilityIdentifier("guest-duration")
+                    }
                     Button("生成通行链接") { Task { await perform { try await create() } } }
                         .disabled(selection.isEmpty || busy)
-                } header: { Text("新建通行") } footer: { Text("90 分钟有效，每扇门两次，可随时撤销。") }
+                } header: { Text("新建通行") } footer: { Text("每扇门两次，可随时撤销。") }
                 .disabled(busy)
                 if let shareURL {
                     Section {
                         ShareLink("分享通行链接", item: shareURL)
                         Button("复制链接") { UIPasteboard.general.string = shareURL.absoluteString; message = "链接已复制" }
-                    } footer: { Text("持有链接的人可在有效期内使用。") }
+                    } footer: { Text("持有链接的人可在有效期内使用。") }.id("guest-share")
                 }
                 if let message { Section { Text(message).foregroundStyle(.secondary) } }
                 if busy { Section { ProgressView().frame(maxWidth: .infinity) } }
@@ -392,7 +402,11 @@ private struct GuestAccessManagementView: View {
                                     Text("剩余 \(door.remaining) 次" + (door.uncertain ? " · 待确认" : "")).foregroundStyle(.secondary)
                                 }
                             }
+                            LabeledContent("有效期", value: "\(Double(grant.durationMinutes) / 60) 小时")
                             LabeledContent("到期", value: openHomeTimeText(grant.expiry)).foregroundStyle(.secondary)
+                            Button("再次生成") { Task { await perform { try await create(templateGrantID: grant.id) } } }
+                                .buttonStyle(.borderless).disabled(busy)
+                                .accessibilityIdentifier("guest-regenerate-\(grant.id)")
                             HStack {
                                 Button("审计日志") { Task { await perform { let response: Envelope<[GuestAuditEvent]> = try await client.get("guest-grants/\(grant.id)/audit"); audit[grant.id] = response.data } } }
                                 Spacer()
@@ -410,6 +424,8 @@ private struct GuestAccessManagementView: View {
                         }.padding(.vertical, 6)
                     }
                 }
+            }
+            .onChange(of: shareURL) { _, value in if value != nil { proxy.scrollTo("guest-share", anchor: .top) } }
             }
             .navigationTitle("配送临时通行")
             .navigationBarTitleDisplayMode(.inline)
@@ -435,10 +451,10 @@ private struct GuestAccessManagementView: View {
         let response: Envelope<[GuestGrant]> = try await client.get("guest-grants")
         grants = response.data
     }
-    @MainActor private func create() async throws {
+    @MainActor private func create(templateGrantID: String? = nil) async throws {
         struct Choice: Encodable, Sendable { let id: String; let entrance: Bool }
-        struct Body: Encodable, Sendable { let doors: [Choice] }
-        let response: Envelope<GuestGrant> = try await client.send("guest-grants", method: "POST", body: Body(doors: selection.map { Choice(id: $0.key, entrance: $0.value) }))
-        shareURL = response.data.shareURL; selection = [:]; try await load()
+        struct Body: Encodable, Sendable { let doors: [Choice]?; let durationMinutes: Int?; let templateGrantId: String? }
+        let response: Envelope<GuestGrant> = try await client.send("guest-grants", method: "POST", body: Body(doors: templateGrantID == nil ? selection.map { Choice(id: $0.key, entrance: $0.value) } : nil, durationMinutes: templateGrantID == nil ? Int(durationMinutes) : nil, templateGrantId: templateGrantID))
+        shareURL = response.data.shareURL; durationMinutes = Double(response.data.durationMinutes); selection = Dictionary(uniqueKeysWithValues: response.data.doors.map { ($0.id, $0.entrance) }); try await load()
     }
 }

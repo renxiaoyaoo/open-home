@@ -51,13 +51,13 @@ test("guest grants enforce scope, independent quotas, batch outcomes, replay, co
     properties: { program: "program", power: "power" }, actions: { start: "start", pause: "pause", schedule: "schedule", cancelSchedule: "cancel" },
   } });
   const originalFetch = globalThis.fetch;
-  const sends: number[] = []; let rejectDoor = 0; let uncertainDoor = 0;
+  const sends: number[] = []; let rejectDoor = 0; let uncertainDoor = 0; let unitDoorAvailable = true;
   const door = (id: number) => ({ doorControlId: id, doorControlName: `测试门 ${id}` });
   globalThis.fetch = async (input) => {
     const url = new URL(String(input));
     if (url.pathname === "/groups") return Response.json({ code: 0, data: [{ communityId: 8, communityName: "测试小区" }] });
-    if (url.pathname === "/home") return Response.json({ code: 0, data: { userDoorDTOS: [door(1), door(2), door(3)] } });
-    if (url.pathname === "/all") return Response.json({ code: 0, data: { gateDoorList: [door(1), door(2)], buildingDoorList: [door(3)], customDoorList: [] } });
+    if (url.pathname === "/home") return Response.json({ code: 0, data: { userDoorDTOS: unitDoorAvailable ? [door(1), door(2), door(3)] : [door(1), door(2)] } });
+    if (url.pathname === "/all") return Response.json({ code: 0, data: { gateDoorList: [door(1), door(2)], buildingDoorList: unitDoorAvailable ? [door(3)] : [], customDoorList: [] } });
     assert.equal(url.pathname, "/operate");
     const id = Number(url.searchParams.get("doorControlId")); sends.push(id);
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -73,6 +73,27 @@ test("guest grants enforce scope, independent quotas, batch outcomes, replay, co
     const doors = (await refreshPublicDoors()).doors;
     const choices = doors.map((d) => ({ id: d.id, entrance: d.name !== "测试门 3" }));
     const create = () => createGuestGrant({ doors: choices }, "https://native.example/api/v1");
+    for (const durationMinutes of [60, 90, 120, 150, 180]) {
+      const grant = await createGuestGrant({ doors: choices, durationMinutes }, "https://native.example/api/v1");
+      assert.equal(grant.expiresAt - grant.createdAt, durationMinutes * 60_000);
+      assert.equal(grant.durationMinutes, durationMinutes);
+    }
+    for (const durationMinutes of [0, 59, 61, 105, 181, "90"]) {
+      await assert.rejects(() => createGuestGrant({ doors: choices, durationMinutes }, "https://native.example/api/v1"));
+    }
+    const template = await createGuestGrant({ doors: choices, durationMinutes: 150 }, "https://native.example/api/v1");
+    await revokeGuestGrant(template.id);
+    const renewed = await createGuestGrant({ templateGrantId: template.id }, "https://native.example/api/v1");
+    assert.notEqual(renewed.id, template.id);
+    assert.notEqual(renewed.shareURL, template.shareURL);
+    assert.equal(renewed.durationMinutes, 150);
+    assert.equal(renewed.state, "active");
+    assert.deepEqual(renewed.doors.map(({ id, entrance, remaining }) => ({ id, entrance, remaining })), template.doors.map(({ id, entrance }) => ({ id, entrance, remaining: 2 })));
+    assert.equal((await readGuestGrant(new URL(template.shareURL).hash.slice(1))).state, "revoked");
+    unitDoorAvailable = false;
+    await assert.rejects(() => createGuestGrant({ templateGrantId: template.id }, "https://native.example/api/v1"), /所选门禁已不可用/);
+    unitDoorAvailable = true;
+    await assert.rejects(() => createGuestGrant({ templateGrantId: template.id, doors: choices }, "https://native.example/api/v1"));
     const issued = await create(); const token = new URL(issued.shareURL).hash.slice(1);
     assert.equal(issued.expiresAt - issued.createdAt, 90 * 60_000);
     assert.equal(issued.doors.length, 3);

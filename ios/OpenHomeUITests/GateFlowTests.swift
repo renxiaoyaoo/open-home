@@ -66,9 +66,36 @@ final class GateFlowTests: XCTestCase {
             let id = try XCTUnwrap(fixtureDoors.first(where: { $0.name == name })?.id)
             app.switches["guest-entrance-\(id)"].switches.firstMatch.tap()
         }
+        let duration = app.sliders["guest-duration"]
+        if !duration.exists { app.swipeUp() }
+        XCTAssertTrue(duration.waitForExistence(timeout: 5))
+        XCTAssertTrue((duration.value as? String)?.contains("1.5") == true)
+        duration.adjust(toNormalizedSliderPosition: 0.75)
         app.buttons["生成通行链接"].tap()
         XCTAssertTrue(app.buttons["分享通行链接"].waitForExistence(timeout: 15))
         capture(app, "Delivery grant created")
+        struct FixtureGrant: Decodable { let id: String; let durationMinutes: Int }
+        struct FixtureGrants: Decodable { let data: [FixtureGrant] }
+        let (firstGrantData, _) = try await URLSession.shared.data(from: base.appending(path: "guest-grants"))
+        let firstGrant = try XCTUnwrap(JSONDecoder().decode(FixtureGrants.self, from: firstGrantData).data.first)
+        XCTAssertEqual(firstGrant.durationMinutes, 150)
+        let regenerate = app.buttons["guest-regenerate-\(firstGrant.id)"]
+        for _ in 0..<5 {
+            if regenerate.isHittable { break }
+            app.swipeUp()
+        }
+        guard regenerate.isHittable else { capture(app, "Regeneration button not visible"); XCTFail("Created grant must expose regeneration"); return }
+        regenerate.tap()
+        var newGrant: FixtureGrant?
+        for _ in 0..<20 {
+            let (data, _) = try await URLSession.shared.data(from: base.appending(path: "guest-grants"))
+            newGrant = try JSONDecoder().decode(FixtureGrants.self, from: data).data.first
+            if newGrant?.id != firstGrant.id { break }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        XCTAssertNotEqual(newGrant?.id, firstGrant.id)
+        XCTAssertEqual(newGrant?.durationMinutes, 150)
+        capture(app, "Regenerated delivery link")
         app.swipeUp()
         let revoke = app.buttons["立即失效"].firstMatch
         XCTAssertTrue(revoke.waitForExistence(timeout: 5)); revoke.tap()

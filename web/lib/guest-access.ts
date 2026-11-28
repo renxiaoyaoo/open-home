@@ -14,7 +14,7 @@ export class GuestAccessError extends Error {
 }
 const grantColumns = "id,encrypted_doors AS encryptedDoors,created_at AS createdAt,expires_at AS expiresAt,revoked_at AS revokedAt";
 const attemptColumns = "id,door_id AS doorId,state,created_at AS createdAt,completed_at AS completedAt";
-const lifetime = 90 * 60_000;
+const durations = [60, 90, 120, 150, 180];
 const pendingLifetime = 60_000;
 function doorsOf(grant: Grant) { return openSession<GrantDoor[]>(grant.encryptedDoors); }
 function effectiveState(attempt: Attempt): AttemptState { return attempt.state === "pending" && attempt.createdAt <= Date.now() - pendingLifetime ? "unknown" : attempt.state; }
@@ -41,11 +41,20 @@ async function project(grant: Grant) {
     uncertain: attempts.some((a) => a.doorId === id && effectiveState(a) === "unknown"),
   }));
   const state = grant.revokedAt ? "revoked" : grant.expiresAt <= Date.now() ? "expired" : doors.every((d) => d.remaining === 0) ? "exhausted" : "active";
-  return { id: grant.id, createdAt: grant.createdAt, expiresAt: grant.expiresAt, revokedAt: grant.revokedAt, state, doors };
+  return { id: grant.id, createdAt: grant.createdAt, expiresAt: grant.expiresAt, durationMinutes: (grant.expiresAt - grant.createdAt) / 60_000, revokedAt: grant.revokedAt, state, doors };
 }
 
 export async function createGuestGrant(input: unknown, publicAPIURL: string) {
-  const selections = (input as { doors?: unknown })?.doors;
+  const body = input as { doors?: unknown; durationMinutes?: unknown; templateGrantId?: unknown };
+  let selections = body?.doors;
+  let durationMinutes = body?.durationMinutes ?? 90;
+  if (body?.templateGrantId !== undefined) {
+    if (typeof body.templateGrantId !== "string" || selections !== undefined) throw new GuestAccessError("通行配置无效");
+    const template = await grantByID(body.templateGrantId);
+    selections = doorsOf(template).map(({ id, entrance }) => ({ id, entrance }));
+    durationMinutes = body.durationMinutes ?? (template.expiresAt - template.createdAt) / 60_000;
+  }
+  if (typeof durationMinutes !== "number" || !durations.includes(durationMinutes)) throw new GuestAccessError("有效期须为 1 至 3 小时，每半小时一档");
   if (!Array.isArray(selections) || !selections.length || selections.length > 100) throw new GuestAccessError("请选择门禁，单次最多 100 扇");
   const choices = selections as Array<{ id?: unknown; entrance?: unknown }>;
   if (choices.some((d) => !d || typeof d.id !== "string" || typeof d.entrance !== "boolean") || new Set(choices.map((d) => d.id)).size !== choices.length) throw new GuestAccessError("门禁选择无效");
@@ -57,7 +66,7 @@ export async function createGuestGrant(input: unknown, publicAPIURL: string) {
   });
   const now = Date.now(); const id = randomUUID(); const token = randomBytes(32).toString("base64url");
   await (await getDb()).prepare("INSERT INTO guest_grants (id,token_hash,encrypted_doors,created_at,expires_at) VALUES (?,?,?,?,?)")
-    .bind(id, stableOpaqueId("guest-token", [token]), sealSession(doors), now, now + lifetime).run();
+    .bind(id, stableOpaqueId("guest-token", [token]), sealSession(doors), now, now + durationMinutes * 60_000).run();
   const url = new URL(`${publicAPIURL.replace(/\/$/, "")}/guest-access/visit`); url.hash = token;
   return { ...await project(await grantByID(id)), shareURL: url.toString() };
 }
