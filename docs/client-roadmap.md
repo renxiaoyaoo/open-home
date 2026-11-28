@@ -124,9 +124,9 @@ applicable verification.
 | 1 | Verify the provider's maximum common-door count, including whether it is nine. | Unverified server policy; reference-client strings alone are insufficient. |
 | 2 | Verify automatic replacement selection and ordering after a common-door removal. | Replacement is observed; its choice and priority remain unknown. |
 | 3 | Verify common-door behavior for accounts with fewer than three authorized doors. | Untested; do not impose a universal minimum locally. |
-| 4 | Unify iOS UI/UX across modules and unify Web UI/UX across modules. | In progress: shared notices, accessible gate buttons and aligned lock information rows are implemented; full representative runtime review remains. |
-| 5 | Make door-opening feedback more prominent within the unified UX, with sound and haptics. | In progress: shared prominent feedback and confirmed-success audio/haptics implemented; runtime, appearance and device verification remain. |
-| 6 | Add delivery guest access with an expiring share link, multi-door selection, aggregate entrance opening, revocation and audit logs. | In progress: durable service, migration, owner clients and guest page implemented; offline quota/replay/expiry/revocation tests pass. Runtime/security review and deployment remain. Automatic delivery-chat sending requires platform feasibility verification. |
+| 4 | Unify iOS UI/UX across modules and unify Web UI/UX across modules. | In progress: shared notices, native resource titles/list headers, accessible gate buttons and aligned information rows are implemented. Four-module browser/simulator checks pass; a complete design/accessibility audit remains. |
+| 5 | Make door-opening feedback more prominent within the unified UX, with sound and haptics. | Implemented and deployed/installed: shared prominent success/error feedback and confirmed-success audio/haptics. iOS uses a bundled latch recording and spinner without processing text. Fake opening tests and device launch/log checks pass; physical opening/acoustic confirmation is not claimed. |
+| 6 | Add delivery guest access with an expiring share link, multi-door selection, aggregate entrance opening, revocation and audit logs. | Manual-link flow deployed: durable grants, owner clients, public guest page, multi-door aggregation, two uses per door, 90-minute expiry, revocation and audit. Offline and loopback browser flows pass; no real opening performed. Automatic delivery-chat sending still requires platform feasibility verification. |
 | 7 | Improve system loading, API latency and state-refresh speed, especially at app launch and for OpenGate. | Measure the current path and verify improvements. Prioritize quickly available door controls, fast operations and immediate feedback; preserve authoritative state and avoid unnecessary caches. |
 | 8 | Complete iOS system entry points: App Intents, Control Center, Lock Screen, widgets and Shortcuts. | Some implementation exists; audit and complete missing user journeys with selected resources and secure credentials. |
 | 9 | Add vendor choice per module, multiple accounts per vendor and aggregated resources. | Not started; see the scope below. |
@@ -227,26 +227,30 @@ openings have been performed in this implementation pass.
   provider result, and success audio must never play merely because a request
   was sent. Respect reduced motion and native semantic appearance.
 
-## Interrupted implementation checkpoint
+## Delivery and UI verification checkpoint
 
-Work was stopped when the goal was cleared. Tasks 1–6 are not collectively
-complete and this implementation has not been deployed or installed on a
-physical device. The work is retained on `feature/gate-delivery-ux` for review.
+The interrupted work was resumed on `feature/gate-delivery-ux`. Product commit
+`6c82f57` was pushed with a clean tree before the existing Cloudflare deployment
+was updated; migration `0012_delivery_guest_access.sql` applied successfully.
+No deployment identity, endpoint or secret was changed or copied into source.
+The iOS Free build was installed wirelessly on the selected phone, launched and
+checked through a short attached console session without observed crash markers.
 
-- Tasks 1 and 3 lack authorized boundary samples; the owner has no known account
-  with at least ten doors or only one/two doors. Task 2 still lacks evidence for
-  replacement choice and ordering. Do not replace these unknowns with assumptions.
-- Web validation reached 79 passing tests, lint, Node and Worker builds. The new
-  local D1 migration also applied successfully. Later presentation/fixture edits
-  still require the complete final checks.
-- A signed simulator UI test completed activation, opening confirmation,
-  multi-door selection, entrance grouping, grant creation, revocation and audit
-  with zero failures. The expanded success/failure and four-module run was
-  interrupted; it is not a passed check for the latest source.
-- Earlier browser verification covered owner-side selection, link creation,
-  revocation and audit. The complete guest-page browser flow remains unverified.
-  The owner authorized loopback-only fake-data verification, but local browser
-  access subsequently became unavailable for this chat.
-- Finish representative appearance/accessibility checks, final security and
-  runtime verification, device validation and deployment before marking tasks
-  4–6 complete. Automatic courier-chat sending is still unverified.
+- Web: 79 tests pass, lint passes, Node and Worker builds pass. Real browser
+  checks with loopback-only fake doors cover owner selection/creation, guest
+  multi-entrance opening, independent quota exhaustion, revocation and audit.
+  The guest narrow layout has no horizontal overflow; four modules switch
+  correctly with no observed console warnings/errors in the exercised path.
+- iOS: the signed simulator integration test passes the success/failure,
+  delivery and four-module flow. Resource headings use a single semantic title
+  component and the gate uses native inset-grouped sections like other modules.
+  Light and dark gate screenshots and the lock title were inspected.
+- Online: the public guest page renders and the owner guest-grants route
+  responds with its expected device-authorization error without credentials,
+  replacing the previous missing-route response. The owner Web origin retains
+  its existing identity-proxy login boundary. Its authenticated production
+  session and real opening were not exercised; the phone mirror was locked.
+- Tasks 1 and 3 still lack authorized boundary samples; task 2 still lacks
+  evidence for replacement choice/ordering. Full paid-team signing and
+  automatic delivery-chat sending remain unverified. These limits are not
+  resolved by the current deployment.
