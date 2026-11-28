@@ -152,7 +152,7 @@ struct LockView: View {
                             if model.captureCursor != nil { ProgressView().frame(maxWidth: .infinity).task(id: model.captureCursor) { await model.loadMoreCaptures() } }
                         }
                     }
-                    if let message = model.message, !Self.isCancellation(message) { Section { Text(message).foregroundStyle(.red) } }
+                    if let message = model.message, !Self.isCancellation(message) { Section { OpenHomeNotice(message: message, kind: .error) }.listRowInsets(EdgeInsets()) }
                 }
                 .listStyle(.insetGrouped)
             } else if model.isLoading { ProgressView("正在读取门锁").frame(maxWidth: .infinity, maxHeight: .infinity) }

@@ -14,6 +14,7 @@
     "start": "node .next/standalone/server.js",
     "start:node": "node .next/standalone/server.js",
     "test": "node --test --experimental-strip-types test/*.test.ts",
+    "test:ui-server": "node --experimental-strip-types test/fixtures/app-server.mts",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
     "live-activities:refresh": "node scripts/refresh-live-activities.mjs"

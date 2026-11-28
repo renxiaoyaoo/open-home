@@ -1,5 +1,12 @@
 # Security
 
+Temporary delivery links are bearer capabilities scoped to selected doors,
+two uses per door and a fixed 90-minute expiry. Owners can revoke them early.
+Never send a link to an unintended recipient: forwarding it transfers its
+remaining authority. Grant targets are encrypted at rest; raw link secrets and
+provider credentials are excluded from audit events. Unknown provider outcomes
+retain their reserved allowance and must not trigger automatic retries.
+
 Never publish phone numbers, one-time codes, provider sessions, upstream endpoints, signing keys, hardware addresses, deployment credentials, full provider responses, or captured application artifacts.
 
 Sessions are encrypted with AES-256-GCM. Phone numbers are represented by a keyed HMAC fingerprint and a display mask. Removing an account deletes its encrypted session. Resource lists are queried on demand rather than stored in the database.

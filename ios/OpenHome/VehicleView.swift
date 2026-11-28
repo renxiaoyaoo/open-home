@@ -167,7 +167,7 @@ struct VehicleView: View {
                     if let minutes = value.remainingChargeMinutes { valueRow("剩余", "\(minutes / 60) 小时 \(minutes % 60) 分钟") }
                 }
             }
-            if let message = model.message { Section { Text(message).foregroundStyle(.red) } }
+            if let message = model.message { Section { OpenHomeNotice(message: message, kind: .error) }.listRowInsets(EdgeInsets()) }
         }
         .listStyle(.insetGrouped)
     }

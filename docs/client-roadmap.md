@@ -124,9 +124,9 @@ applicable verification.
 | 1 | Verify the provider's maximum common-door count, including whether it is nine. | Unverified server policy; reference-client strings alone are insufficient. |
 | 2 | Verify automatic replacement selection and ordering after a common-door removal. | Replacement is observed; its choice and priority remain unknown. |
 | 3 | Verify common-door behavior for accounts with fewer than three authorized doors. | Untested; do not impose a universal minimum locally. |
-| 4 | Unify iOS UI/UX across modules and unify Web UI/UX across modules. | Review navigation, hierarchy, list layout, timestamps, loading, empty/error states, accessibility and operation feedback within each platform's shared design. |
-| 5 | Make door-opening feedback more prominent within the unified UX, with sound and haptics. | Assess existing feedback and complete gaps without creating a separate UX system. Give immediate tap/loading feedback, stronger confirmed-success feedback with sound and success haptics, and clear failure feedback with error haptics. Play success sound only after provider confirmation; retain duplicate-request protection. |
-| 6 | Add delivery guest access with an expiring share link, multi-door selection, aggregate entrance opening, revocation and audit logs. | Requirements recorded below; implementation not started. Automatic delivery-chat sending requires platform feasibility verification. |
+| 4 | Unify iOS UI/UX across modules and unify Web UI/UX across modules. | In progress: shared notices, accessible gate buttons and aligned lock information rows are implemented; full representative runtime review remains. |
+| 5 | Make door-opening feedback more prominent within the unified UX, with sound and haptics. | In progress: shared prominent feedback and confirmed-success audio/haptics implemented; runtime, appearance and device verification remain. |
+| 6 | Add delivery guest access with an expiring share link, multi-door selection, aggregate entrance opening, revocation and audit logs. | In progress: durable service, migration, owner clients and guest page implemented; offline quota/replay/expiry/revocation tests pass. Runtime/security review and deployment remain. Automatic delivery-chat sending requires platform feasibility verification. |
 | 7 | Improve system loading, API latency and state-refresh speed, especially at app launch and for OpenGate. | Measure the current path and verify improvements. Prioritize quickly available door controls, fast operations and immediate feedback; preserve authoritative state and avoid unnecessary caches. |
 | 8 | Complete iOS system entry points: App Intents, Control Center, Lock Screen, widgets and Shortcuts. | Some implementation exists; audit and complete missing user journeys with selected resources and secure credentials. |
 | 9 | Add vendor choice per module, multiple accounts per vendor and aggregated resources. | Not started; see the scope below. |
@@ -184,3 +184,69 @@ the owner to send a short-lived password at that moment.
   assisted sharing and automatic sending after courier assignment separately;
   platform event access and permission to message the correct conversation are
   unverified, so automatic sending is not a promised capability.
+
+### Implementation and validation boundaries
+
+Owner clients manage grants at `/api/v1/guest-grants`; guest readers and explicit
+open actions use `/api/v1/guest-access`. The self-contained visitor page lives
+under `/api/v1/guest-access/visit` on the configured non-interactive API origin.
+Share secrets stay in the URL fragment until the page reads and removes it;
+subsequent requests use a bearer header with credentials omitted. They are not
+included in preview requests, referrers, owner list responses or audit events.
+
+Grant targets are encrypted, durable authorization data with a 90-minute
+lifetime, not a resource cache. Each opening first reserves an allowance and
+records its attempt in one atomic SQL statement. Successful, pending and unknown
+outcomes consume quota; an explicit provider rejection releases that attempt's
+reservation. Requests with an already-seen per-door operation key never dispatch
+again. A pending attempt becomes visibly uncertain after one minute without
+releasing its allowance. Revocation prevents new dispatches; an operation already
+sent to the provider cannot be recalled. Audit history survives grant expiry.
+
+Local validation uses fake accounts and a loopback provider. It does not prove
+physical opening, delivery-platform messaging support or the unverified provider
+favorite rules in tasks 1–3. No controlled favorite mutations or physical door
+openings have been performed in this implementation pass.
+
+## Shared presentation contract
+
+- Native modules use system navigation, semantic colors, Dynamic Type and
+  grouped resource lists. The resource name heads its group, and the provider's
+  timestamp is the final row of its status list. An unavailable provider time is
+  shown as unknown, never replaced with the time OpenHome fetched it.
+- Web modules retain the warm neutral surfaces and module accents. Shared
+  notices use the same semantic icons and success/error/info colors across all
+  four modules. Door-opening feedback is a prominent variant of that component,
+  rather than a separate notification design. Errors remain readable longer
+  than routine informational feedback.
+- Controls use semantic buttons and labels, visible keyboard focus and at least
+  44-point/pixel primary touch targets. Modal flows contain keyboard focus and
+  provide a clear completion/cancel action. Loading, empty data, stale/failed
+  reads and authentication failures must remain distinguishable.
+- Sound/haptics supplement visible outcomes. They must not change or hide a
+  provider result, and success audio must never play merely because a request
+  was sent. Respect reduced motion and native semantic appearance.
+
+## Interrupted implementation checkpoint
+
+Work was stopped when the goal was cleared. Tasks 1–6 are not collectively
+complete and this implementation has not been deployed or installed on a
+physical device. The work is retained on `feature/gate-delivery-ux` for review.
+
+- Tasks 1 and 3 lack authorized boundary samples; the owner has no known account
+  with at least ten doors or only one/two doors. Task 2 still lacks evidence for
+  replacement choice and ordering. Do not replace these unknowns with assumptions.
+- Web validation reached 79 passing tests, lint, Node and Worker builds. The new
+  local D1 migration also applied successfully. Later presentation/fixture edits
+  still require the complete final checks.
+- A signed simulator UI test completed activation, opening confirmation,
+  multi-door selection, entrance grouping, grant creation, revocation and audit
+  with zero failures. The expanded success/failure and four-module run was
+  interrupted; it is not a passed check for the latest source.
+- Earlier browser verification covered owner-side selection, link creation,
+  revocation and audit. The complete guest-page browser flow remains unverified.
+  The owner authorized loopback-only fake-data verification, but local browser
+  access subsequently became unavailable for this chat.
+- Finish representative appearance/accessibility checks, final security and
+  runtime verification, device validation and deployment before marking tasks
+  4–6 complete. Automatic courier-chat sending is still unverified.

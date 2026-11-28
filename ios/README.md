@@ -46,3 +46,41 @@ xcodebuild -project OpenHome.xcodeproj \
   DEVELOPMENT_TEAM="$IOS_DEVELOPMENT_TEAM" \
   -allowProvisioningUpdates build
 ```
+
+## Isolated gate UI integration test
+
+The `OpenHome UI Tests` scheme exercises activation, visible opening feedback,
+multi-door delivery-grant creation, entrance grouping, revocation and audit.
+It requires a dedicated, initially unconfigured simulator. It refuses to open
+doors unless its loopback activation has been consumed; never point it at a real
+deployment or a simulator carrying user connections.
+
+Build and start the tracked fake environment in one terminal:
+
+```sh
+cd web
+npm run build:node
+npm run test:ui-server
+```
+
+The fixture uses temporary state and a snapshot of generated build products,
+binds only to loopback, and does not load real provider profiles. Its default
+Web/test API is `http://127.0.0.1:4200/api/v1`. A different base port can be
+selected with `OPENHOME_UI_FIXTURE_PORT`. Gate and grant requests traverse the
+real application routes and storage; other modules use presentation fixtures.
+
+From the repository root, choose an available simulator with the standard
+`IOS_TEST_DESTINATION` argument and load the Team from private configuration:
+
+```sh
+xcodebuild -project ios/OpenHome.xcodeproj -scheme "OpenHome UI Tests" \
+  -destination "$IOS_TEST_DESTINATION" \
+  DEVELOPMENT_TEAM="$IOS_DEVELOPMENT_TEAM" CODE_SIGN_IDENTITY=- \
+  OPENHOME_UI_FIXTURE_URL=http://127.0.0.1:4200/api/v1 test
+```
+
+Use normal simulator signing: an unsigned build may compile successfully but
+cannot exercise Keychain-backed activation. A skipped fixture test is not a
+passed integration test. Inspect the retained XCTest screenshots and runtime
+results before delivery; this fixture does not verify physical opening or
+current provider favorite policy.

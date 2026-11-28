@@ -4,6 +4,17 @@
 	classes = {};
 	objectVersion = 60;
 	objects = {
+		A90000000000000000000001 = {isa = PBXBuildFile; fileRef = A90000000000000000000002; };
+		A90000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GateFlowTests.swift; sourceTree = "<group>"; };
+		A90000000000000000000003 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OpenHomeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A90000000000000000000004 = {isa = PBXGroup; path = OpenHomeUITests; sourceTree = "<group>"; children = (A90000000000000000000002, ); };
+		A90000000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = A9000000000000000000000B; buildPhases = (A90000000000000000000006, A90000000000000000000007, ); buildRules = (); dependencies = (A90000000000000000000008, ); name = OpenHomeUITests; productName = OpenHomeUITests; productReference = A90000000000000000000003; productType = "com.apple.product-type.bundle.ui-testing"; };
+		A90000000000000000000006 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A90000000000000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
+		A90000000000000000000007 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A90000000000000000000008 = {isa = PBXTargetDependency; target = E00100000000000000000001; targetProxy = A90000000000000000000009; };
+		A90000000000000000000009 = {isa = PBXContainerItemProxy; containerPortal = F00100000000000000000001; proxyType = 1; remoteGlobalIDString = E00100000000000000000001; remoteInfo = OpenHome; };
+		A9000000000000000000000A = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = org.openhome.app.UITests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TEST_TARGET_NAME = OpenHome; }; name = "Debug-Free"; };
+		A9000000000000000000000B = {isa = XCConfigurationList; buildConfigurations = (A9000000000000000000000A, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = "Debug-Free"; };
 
 /* Begin PBXBuildFile section */
 		A00100000000000000000001 /* OpenHomeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00100000000000000000001 /* OpenHomeApp.swift */; };
@@ -75,10 +86,10 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		F00200000000000000000001 = {isa = PBXGroup; children = (F00300000000000000000001 /* OpenHome */, F00300000000000000000002 /* OpenHomeLiveActivity */, F00300000000000000000004 /* Config */, F00300000000000000000003 /* Products */, ); sourceTree = "<group>"; };
+		F00200000000000000000001 = {isa = PBXGroup; children = (F00300000000000000000001 /* OpenHome */, F00300000000000000000002 /* OpenHomeLiveActivity */, A90000000000000000000004 /* OpenHomeUITests */, F00300000000000000000004 /* Config */, F00300000000000000000003 /* Products */, ); sourceTree = "<group>"; };
 		F00300000000000000000001 /* OpenHome */ = {isa = PBXGroup; path = OpenHome; sourceTree = "<group>"; children = (B00100000000000000000001, B00100000000000000000002, B00100000000000000000003, B00100000000000000000004, B00100000000000000000005, B00100000000000000000006, B00100000000000000000007, B00100000000000000000008, B00100000000000000000009, B00100000000000000000010, B00100000000000000000011, B00100000000000000000012, B00100000000000000000013, B00100000000000000000014, B00100000000000000000015, B00100000000000000000020, B00100000000000000000016, B00100000000000000000017, B00100000000000000000018, B00100000000000000000019, ); };
 		F00300000000000000000002 /* OpenHomeLiveActivity */ = {isa = PBXGroup; path = OpenHomeLiveActivity; sourceTree = "<group>"; children = (B00200000000000000000001, B00200000000000000000002, B00200000000000000000003, ); };
-		F00300000000000000000003 /* Products */ = {isa = PBXGroup; children = (C00100000000000000000001, C00200000000000000000001, ); name = Products; sourceTree = "<group>"; };
+		F00300000000000000000003 /* Products */ = {isa = PBXGroup; children = (C00100000000000000000001, C00200000000000000000001, A90000000000000000000003, ); name = Products; sourceTree = "<group>"; };
 		F00300000000000000000004 /* Config */ = {isa = PBXGroup; path = Config; sourceTree = "<group>"; children = (B00400000000000000000001, B00400000000000000000002, B00400000000000000000003, ); };
 /* End PBXGroup section */
 
@@ -88,7 +99,7 @@
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		F00100000000000000000001 /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2660; LastUpgradeCheck = 2660; TargetAttributes = {E00100000000000000000001 = {CreatedOnToolsVersion = 26.0; }; E00200000000000000000001 = {CreatedOnToolsVersion = 26.0; }; }; }; buildConfigurationList = F00500000000000000000003; compatibilityVersion = "Xcode 15.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = F00200000000000000000001; productRefGroup = F00300000000000000000003; projectDirPath = ""; projectRoot = ""; targets = (E00100000000000000000001, E00200000000000000000001, ); };
+		F00100000000000000000001 /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2660; LastUpgradeCheck = 2660; TargetAttributes = {E00100000000000000000001 = {CreatedOnToolsVersion = 26.0; }; E00200000000000000000001 = {CreatedOnToolsVersion = 26.0; }; A90000000000000000000005 = {CreatedOnToolsVersion = 26.0; TestTargetID = E00100000000000000000001; }; }; }; buildConfigurationList = F00500000000000000000003; compatibilityVersion = "Xcode 15.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = F00200000000000000000001; productRefGroup = F00300000000000000000003; projectDirPath = ""; projectRoot = ""; targets = (E00100000000000000000001, E00200000000000000000001, A90000000000000000000005, ); };
 /* End PBXProject section */
 
 /* Begin PBXSourcesBuildPhase section */

@@ -1,7 +1,6 @@
 import Observation
 import SwiftUI
 import UIKit
-import AudioToolbox
 
 @MainActor
 @Observable
@@ -40,24 +39,35 @@ final class GateViewModel {
         catch let error as URLError where error.code == .cancelled { return }
         catch let error as APIError {
             if case .providerAuthenticationRequired = error { discardDisplayedContent() }
-            message = error.localizedDescription
+            loadFailed(error.localizedDescription)
         }
-        catch is DecodingError { message = "请更新 OpenHome 中心" }
-        catch { message = error.localizedDescription }
+        catch is DecodingError { loadFailed("请更新 OpenHome 中心") }
+        catch { loadFailed(error.localizedDescription) }
+    }
+
+    private func loadFailed(_ value: String) {
+        messageGeneration += 1
+        noticeKind = .error
+        prominentNotice = false
+        message = value
     }
 
     func open(_ resource: GateResource) async {
         guard busyID == nil else { return }
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        OpenHomeUnlockFeedback.began()
         busyID = resource.id; defer { busyID = nil }
+        let revision = ModuleSessionState.revision
+        notify("\(resource.name)：正在开门…", prominent: true)
         do {
             let result = try await provider.open(resourceHandle: resource.handle, idempotencyKey: UUID().uuidString)
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-            AudioServicesPlaySystemSound(1104)
-            notify(result.message.isEmpty ? "\(resource.name) 已开门" : result.message, kind: .success)
+            guard revision == ModuleSessionState.revision else { return }
+            guard result.ok else { throw APIError.server(status: 400, message: result.message) }
+            OpenHomeUnlockFeedback.succeeded()
+            notify("\(resource.name)：\(result.message.isEmpty ? "开门请求已确认" : result.message)", kind: .success, prominent: true)
         } catch {
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
-            notify(error.localizedDescription, kind: .error)
+            guard revision == ModuleSessionState.revision else { return }
+            OpenHomeUnlockFeedback.failed()
+            notify("\(resource.name)：\(error.localizedDescription)", kind: .error, prominent: true)
         }
     }
 
@@ -104,14 +114,15 @@ final class GateViewModel {
         catch let error as URLError where error.code == .cancelled { return }
         catch { await load(); notify(error.localizedDescription, kind: .error) }
     }
-    enum NoticeKind { case success, error, neutral }
-    var noticeKind: NoticeKind = .neutral
-    private func notify(_ value: String, kind: NoticeKind = .neutral) {
+    var noticeKind: OpenHomeNotice.Kind = .neutral
+    var prominentNotice = false
+    private func notify(_ value: String, kind: OpenHomeNotice.Kind = .neutral, prominent: Bool = false) {
         messageGeneration += 1
         let generation = messageGeneration
         noticeKind = kind
+        prominentNotice = prominent
         message = value
-        Task { try? await Task.sleep(for: .seconds(3)); guard generation == messageGeneration else { return }; message = nil }
+        Task { try? await Task.sleep(for: .seconds(prominent || kind == .error ? 6 : 3.5)); guard generation == messageGeneration else { return }; message = nil }
     }
 }
 
@@ -119,6 +130,7 @@ struct GateView: View {
     @Environment(AppModel.self) private var appModel
     @State private var model: GateViewModel
     @State private var managingCommunity: String?
+    @State private var sharingAccess = false
 
     init(provider: any GateProvider) { _model = State(initialValue: GateViewModel(provider: provider)) }
 
@@ -159,12 +171,24 @@ struct GateView: View {
                 .background(Color(uiColor: .systemGroupedBackground))
             }
         }
-        .overlay(alignment: .bottom) { if let message = model.message { gateNotice(message).padding(.bottom, 16) } }
+        .overlay(alignment: .bottom) { if let message = model.message { OpenHomeNotice(message: message, kind: model.noticeKind, prominent: model.prominentNotice).padding(16) } }
         .task { await model.load() }
         .refreshable { await model.load() }
+        .toolbar {
+            if appModel.connection?.mode == .center, !model.resources.isEmpty {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("临时通行", systemImage: "person.badge.key") { sharingAccess = true }
+                }
+            }
+        }
         .onChange(of: appModel.sessionRevision) { _, _ in model.discardDisplayedContent() }
         .sheet(isPresented: Binding(get: { managingCommunity != nil }, set: { if !$0 { managingCommunity = nil } })) {
             if let managingCommunity { GateManagementView(model: model, community: managingCommunity) }
+        }
+        .sheet(isPresented: $sharingAccess) {
+            if let baseURL = appModel.connection?.centerURL {
+                GuestAccessManagementView(doors: model.resources, client: APIClient(baseURL: baseURL, credential: { try ConnectionStore().centerToken() }))
+            }
         }
     }
 
@@ -179,16 +203,24 @@ struct GateView: View {
         let shown = model.passwords[resource.id]
         let showsKey = resource.passwordSupported || shown != nil
         return HStack(alignment: .center, spacing: 12) {
-            HStack(spacing: 12) {
-                Image(systemName: "door.left.hand.open")
-                    .font(.system(size: 26, weight: .medium))
+            Button { Task { await model.open(resource) } } label: {
+              HStack(spacing: 12) {
+                if model.busyID == resource.id { ProgressView().frame(width: 32) }
+                else { Image(systemName: "door.left.hand.open")
+                    .font(.title2.weight(.medium))
                     .foregroundStyle(.secondary)
-                    .frame(width: 32)
-                Text(resource.name).font(.system(size: 28, weight: .semibold)).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading)
+                    .frame(width: 32) }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(resource.name).font(.title2.weight(.semibold)).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading)
+                    if model.busyID == resource.id { Text("正在处理…").font(.subheadline).foregroundStyle(.secondary) }
+                }
+              }
+              .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+              .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onTapGesture { Task { await model.open(resource) } }
+            .buttonStyle(.plain)
+            .disabled(model.busyID != nil)
+            .accessibilityLabel("打开\(resource.name)")
             if let value = shown {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(value.password).font(.system(size: 28, weight: .semibold, design: .monospaced)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.6)
@@ -224,16 +256,6 @@ struct GateView: View {
             let remaining = max(0, Int(date.timeIntervalSince(context.date)))
             Text(String(format: "%02d:%02d", remaining / 60, remaining % 60))
         }
-    }
-    private func gateNotice(_ message: String) -> some View {
-        let success = model.noticeKind == .success
-        let error = model.noticeKind == .error
-        return Label(message, systemImage: success ? "checkmark.circle.fill" : error ? "xmark.octagon.fill" : "info.circle.fill")
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 18).padding(.vertical, 13)
-            .background(success ? Color.green : error ? Color.red : Color.primary.opacity(0.82), in: Capsule())
-            .shadow(radius: 8, y: 3)
     }
 
     private func grouped(_ resources: [GateResource]) -> [(name: String, items: [GateResource])] {
@@ -325,3 +347,109 @@ private extension GateResource {
 }
 
 private extension Color { static let openHomeGate = Color(red: 0.604, green: 0.353, blue: 0.271) }
+
+private struct GuestAccessManagementView: View {
+    let doors: [GateResource]
+    let client: APIClient
+    @Environment(\.dismiss) private var dismiss
+    @State private var selection: [String: Bool] = [:]
+    @State private var grants: [GuestGrant] = []
+    @State private var shareURL: URL?
+    @State private var audit: [String: [GuestAuditEvent]] = [:]
+    @State private var busy = false
+    @State private var message: String?
+    @State private var revoking: GuestGrant?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(doors) { door in
+                        Toggle(isOn: Binding(get: { selection[door.id] != nil }, set: { selected in
+                            if selected { selection[door.id] = false } else { selection.removeValue(forKey: door.id) }
+                        })) {
+                            VStack(alignment: .leading) {
+                                Text(door.name)
+                                if let community = door.communityName { Text(community).font(.caption).foregroundStyle(.secondary) }
+                            }
+                        }
+                        .accessibilityIdentifier("guest-door-\(door.id)")
+                        if selection[door.id] != nil {
+                            Toggle("加入聚合大门", isOn: Binding(get: { selection[door.id] == true }, set: { selection[door.id] = $0 }))
+                                .font(.subheadline)
+                                .accessibilityLabel("\(door.name)，加入聚合大门")
+                                .accessibilityIdentifier("guest-entrance-\(door.id)")
+                        }
+                    }
+                    Button("生成通行链接") { Task { await perform { try await create() } } }
+                        .disabled(selection.isEmpty || busy)
+                } header: { Text("新建通行") } footer: { Text("90 分钟有效，每扇门两次，可随时撤销。") }
+                .disabled(busy)
+                if let shareURL {
+                    Section {
+                        ShareLink("分享通行链接", item: shareURL)
+                        Button("复制链接") { UIPasteboard.general.string = shareURL.absoluteString; message = "链接已复制" }
+                    } footer: { Text("持有链接的人可在有效期内使用。") }
+                }
+                if let message { Section { Text(message).foregroundStyle(.secondary) } }
+                if busy { Section { ProgressView().frame(maxWidth: .infinity) } }
+                Section("通行记录") {
+                    if grants.isEmpty { Text("暂无通行记录").foregroundStyle(.secondary) }
+                    ForEach(grants) { grant in
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack { Text(grant.stateLabel).font(.headline); Spacer(); Text(Date(timeIntervalSince1970: grant.createdAt / 1000), style: .time).foregroundStyle(.secondary) }
+                            ForEach(grant.doors) { door in
+                                LabeledContent(door.name + (door.entrance ? " · 大门" : "")) {
+                                    Text("剩余 \(door.remaining) 次" + (door.uncertain ? " · 待确认" : "")).foregroundStyle(.secondary)
+                                }
+                            }
+                            LabeledContent("到期", value: openHomeTimeText(grant.expiry)).foregroundStyle(.secondary)
+                            HStack {
+                                Button("审计日志") { Task { await perform { let response: Envelope<[GuestAuditEvent]> = try await client.get("guest-grants/\(grant.id)/audit"); audit[grant.id] = response.data } } }
+                                Spacer()
+                                if grant.state == "active", grant.expiry > .now { Button("立即失效", role: .destructive) { revoking = grant } }
+                            }
+                            .buttonStyle(.borderless).disabled(busy)
+                            if let events = audit[grant.id] {
+                                ForEach(Array(events.enumerated()), id: \.offset) { _, event in
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(event.label)
+                                        Text(openHomeTimeText(Date(timeIntervalSince1970: event.at / 1000))).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }.padding(.vertical, 6)
+                    }
+                }
+            }
+            .navigationTitle("配送临时通行")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.disabled(busy) } }
+            .interactiveDismissDisabled(busy)
+            .task { await perform { try await load() } }
+            .refreshable { await perform { try await load() } }
+            .confirmationDialog("撤销此通行？", isPresented: Binding(get: { revoking != nil }, set: { if !$0 { revoking = nil } }), titleVisibility: .visible) {
+                Button("立即失效", role: .destructive) {
+                    guard let grant = revoking else { return }
+                    Task { await perform { let _: Envelope<GuestGrant> = try await client.request("guest-grants/\(grant.id)", method: "DELETE"); try await load(); revoking = nil } }
+                }
+                Button("取消", role: .cancel) { revoking = nil }
+            }
+        }
+    }
+    @MainActor private func perform(_ action: () async throws -> Void) async {
+        guard !busy else { return }
+        busy = true; message = nil; defer { busy = false }
+        do { try await action() } catch { message = error.localizedDescription }
+    }
+    @MainActor private func load() async throws {
+        let response: Envelope<[GuestGrant]> = try await client.get("guest-grants")
+        grants = response.data
+    }
+    @MainActor private func create() async throws {
+        struct Choice: Encodable, Sendable { let id: String; let entrance: Bool }
+        struct Body: Encodable, Sendable { let doors: [Choice] }
+        let response: Envelope<GuestGrant> = try await client.send("guest-grants", method: "POST", body: Body(doors: selection.map { Choice(id: $0.key, entrance: $0.value) }))
+        shareURL = response.data.shareURL; selection = [:]; try await load()
+    }
+}

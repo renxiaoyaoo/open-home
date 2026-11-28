@@ -212,7 +212,7 @@ struct DryerView: View {
                             Button("参数设置") { configuringProgram = selected }
                         }
                     }
-                    if let message = model.message { Section { Text(message).foregroundStyle(.red) } }
+                    if let message = model.message { Section { OpenHomeNotice(message: message, kind: .error) }.listRowInsets(EdgeInsets()) }
                 }
                 .listStyle(.insetGrouped)
             } else if model.isLoading { ProgressView("正在读取干衣机").frame(maxWidth: .infinity, maxHeight: .infinity) }

@@ -39,6 +39,50 @@ struct OperationResult: Codable, Sendable, Equatable {
     let message: String
 }
 
+struct GuestGrantDoor: Decodable, Sendable, Identifiable {
+    let id: String
+    let name: String
+    let communityName: String?
+    let entrance: Bool
+    let remaining: Int
+    let pending: Bool
+    let uncertain: Bool
+}
+
+struct GuestGrant: Decodable, Sendable, Identifiable {
+    let id: String
+    let createdAt: Double
+    let expiresAt: Double
+    let revokedAt: Double?
+    let state: String
+    let doors: [GuestGrantDoor]
+    let shareURL: URL?
+    var expiry: Date { Date(timeIntervalSince1970: expiresAt / 1000) }
+    var stateLabel: String {
+        if state == "revoked" { return "已撤销" }
+        if expiry <= .now { return "已过期" }
+        if state == "exhausted" { return "次数已用完" }
+        return "有效"
+    }
+}
+
+struct GuestAuditEvent: Decodable, Sendable {
+    let at: Double
+    let kind: String
+    let doorName: String?
+    let state: String?
+    let completedAt: Double?
+    let remainingBefore: Int?
+    let remainingAfter: Int?
+    var label: String {
+        if kind == "created" { return "已创建" }
+        if kind == "revoked" { return "已撤销" }
+        let result = ["pending": "正在确认", "success": "请求已确认", "failed": "未成功", "unknown": "结果待确认", "denied": "未执行"][state ?? ""] ?? "未知"
+        let change = remainingBefore.flatMap { before in remainingAfter.map { " · 额度 \(before) → \($0)" } } ?? ""
+        return "\(doorName ?? "门禁") · \(result)\(change)"
+    }
+}
+
 protocol GateProvider: Sendable {
     func resources() async throws -> [GateResource]
     func setSelected(resourceHandle: String, selected: Bool) async throws -> [GateResource]
