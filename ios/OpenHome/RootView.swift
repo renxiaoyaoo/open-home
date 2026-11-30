@@ -64,7 +64,7 @@ struct RootView: View {
             }
         }
         .task(id: model.connection?.deviceCredentialID) { await model.validateCenter(deviceName: UIDevice.current.name) }
-        .onOpenURL { url in Task { await activate(url) } }
+        .onOpenURL { url in Task { await open(url) } }
         .alert("无法连接 OpenHome", isPresented: Binding(get: { activationError != nil }, set: { if !$0 { activationError = nil } })) {
             Button("好") { activationError = nil }
         } message: {
@@ -76,6 +76,16 @@ struct RootView: View {
                 CenterAccountManagementView(client: CenterAccountClient(client: APIClient(baseURL: baseURL, credential: { try ConnectionStore().centerToken() })), providers: connection.enabledProviders)
             }
         }
+    }
+
+    @MainActor private func open(_ url: URL) async {
+        if url.scheme == "openhome", url.host == "module" {
+            let module: AppModel.Module? = switch url.path { case "/living": .living; case "/auto": .auto; default: nil }
+            guard let module, model.enabledModules.contains(module) else { activationError = "此模块未启用"; return }
+            model.selectedModule = module
+            return
+        }
+        await activate(url)
     }
 
     @MainActor
@@ -121,61 +131,68 @@ struct RootView: View {
     }
 
     private var connectionMenu: some View {
-        ConnectionMenuView(showingModules: $showingModules, confirmingDisconnect: $confirmingDisconnect, confirmingDirectLogout: $confirmingDirectLogout)
+        ConnectionMenuView(confirmingDisconnect: $confirmingDisconnect, confirmingDirectLogout: $confirmingDirectLogout)
     }
 
 }
 
 private struct ConnectionMenuView: View {
     @Environment(AppModel.self) private var model
-    @Binding var showingModules: Bool
     @Binding var confirmingDisconnect: Bool
     @Binding var confirmingDirectLogout: Bool
     @State private var showingConnectionMenu = false
     @State private var pendingAction: Action?
-    private enum Action { case modules, disconnect, signOut }
+    @State private var showingModuleSettings = false
+    private enum Action { case disconnect, signOut }
 
     var body: some View {
-        Button("连接管理", systemImage: "ellipsis.circle") { showingConnectionMenu = true }
+        Button("连接管理", systemImage: "ellipsis.circle") { showingModuleSettings = false; showingConnectionMenu = true }
             .labelStyle(.iconOnly)
             .popover(isPresented: $showingConnectionMenu) {
-                VStack(alignment: .leading, spacing: 8) {
-                    if case .connected(let session) = model.centerState {
-                        HStack(spacing: 8) {
-                            Image(systemName: "iphone").foregroundStyle(.secondary)
-                            Text(session.deviceName).font(.body.weight(.semibold)).lineLimit(1)
-                            Text("#" + String(session.deviceId.suffix(4)).uppercased()).font(.caption.monospaced()).foregroundStyle(.secondary).fixedSize()
-                        }.padding(.vertical, 4)
-                        Divider()
-                    } else if case .unavailable = model.centerState {
-                        Button { showingConnectionMenu = false; Task { await model.validateCenter() } } label: {
-                            Label("检查连接", systemImage: "arrow.clockwise").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
-                    } else if model.centerState == .revoked { Text("连接已失效").foregroundStyle(.secondary) }
-                    if model.connection?.mode == .direct {
-                        Button(role: .destructive) { pendingAction = .signOut; showingConnectionMenu = false } label: {
-                            Label("退出账号", systemImage: "rectangle.portrait.and.arrow.right").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
-                    }
-                    Button { pendingAction = .modules; showingConnectionMenu = false } label: {
-                        Label("管理模块", systemImage: "square.grid.2x2").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    Button(role: .destructive) { pendingAction = .disconnect; showingConnectionMenu = false } label: {
-                        Label("断开连接", systemImage: "rectangle.portrait.and.arrow.right").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }.foregroundStyle(.red)
+                Group {
+                    if showingModuleSettings {
+                        ModuleManagementView().frame(width: 320, height: 440)
+                    } else { menuContent }
                 }
-                .buttonStyle(.plain).padding(16).frame(width: 280)
                 .presentationCompactAdaptation(.popover)
                 .onDisappear {
                     let action = pendingAction; pendingAction = nil
                     switch action {
-                    case .modules: showingModules = true
                     case .disconnect: confirmingDisconnect = true
                     case .signOut: confirmingDirectLogout = true
                     case nil: break
                     }
                 }
             }
+    }
+
+    private var menuContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if case .connected(let session) = model.centerState {
+                HStack(spacing: 8) {
+                    Image(systemName: "iphone").foregroundStyle(.secondary)
+                    Text(session.deviceName).font(.body.weight(.semibold)).lineLimit(1)
+                    Text("#" + String(session.deviceId.suffix(4)).uppercased()).font(.caption.monospaced()).foregroundStyle(.secondary).fixedSize()
+                }.padding(.vertical, 4)
+                Divider()
+            } else if case .unavailable = model.centerState {
+                Button { showingConnectionMenu = false; Task { await model.validateCenter() } } label: {
+                    Label("检查连接", systemImage: "arrow.clockwise").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+            } else if model.centerState == .revoked { Text("连接已失效").foregroundStyle(.secondary) }
+            if model.connection?.mode == .direct {
+                Button(role: .destructive) { pendingAction = .signOut; showingConnectionMenu = false } label: {
+                    Label("退出账号", systemImage: "rectangle.portrait.and.arrow.right").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+            }
+            Button { showingModuleSettings = true } label: {
+                Label("管理模块", systemImage: "square.grid.2x2").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            Button(role: .destructive) { pendingAction = .disconnect; showingConnectionMenu = false } label: {
+                Label("断开连接", systemImage: "rectangle.portrait.and.arrow.right").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }.foregroundStyle(.red)
+        }
+        .buttonStyle(.plain).padding(12).frame(width: 280).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -186,7 +203,7 @@ private struct ModuleManagementView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            Form {
                 Section {
                     ForEach(model.availableModules) { module in
                         Toggle(isOn: Binding(
@@ -196,13 +213,10 @@ private struct ModuleManagementView: View {
                                 catch { errorMessage = error.localizedDescription }
                             }
                         )) {
-                            Label {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(module.rawValue)
-                                    Text(module.subtitle).font(.caption).foregroundStyle(.secondary)
-                                }
-                            } icon: {
-                                Image(systemName: module.symbol).foregroundStyle(Color.openHomeAccent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(module.tabTitle)
+                                Text(module.rawValue).font(.caption).foregroundStyle(.secondary)
+                                    .lineLimit(1).minimumScaleFactor(0.8)
                             }
                         }
                     }

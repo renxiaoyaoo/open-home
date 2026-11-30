@@ -93,7 +93,9 @@ started in another client appears without opening the dryer tab. Activities are
 recovered from ActivityKit by resource identity; idle, finished, fault and off
 states dismiss them immediately, including after relaunch. Progress and finish
 time are estimates from the selected program and reported remaining minutes.
-Paused and scheduled states do not show a running countdown.
+The progress bar and overlaid percentage use the same reported-state estimate
+and update together. Activities show estimated finish time to the minute, with
+no seconds countdown. Tapping an activity opens its module.
 
 Free only synchronizes while the app can execute. It cannot receive APNs events
 while closed. Full retains remote update/end support; remote push-to-start is

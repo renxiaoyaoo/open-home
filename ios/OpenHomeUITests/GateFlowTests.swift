@@ -45,11 +45,27 @@ final class GateFlowTests: XCTestCase {
         // The activity must start from an external running state, before the dryer tab is visited.
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         showNotifications(in: app)
+        if springboard.buttons["允许"].waitForExistence(timeout: 3) { springboard.buttons["允许"].tap() }
         XCTAssertTrue(springboard.staticTexts["烘干中"].waitForExistence(timeout: 10))
         XCTAssertTrue(springboard.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "预计")).firstMatch.exists)
-        if springboard.buttons["允许"].exists { springboard.buttons["允许"].tap() }
-        capture(springboard, "Dryer activity before visiting module")
-        XCUIDevice.shared.press(.home); app.activate()
+        let percentages = springboard.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]{1,3}%"))
+        XCTAssertTrue(percentages.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(percentages.firstMatch.label, "30%")
+        capture(springboard, "Dryer activity percentage on progress bar")
+        springboard.staticTexts["混合"].tap()
+        XCTAssertTrue(app.tabBars.buttons["家电"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["家电"].isSelected, "Activity tap must select the dryer module")
+        var advance = URLRequest(url: base.appending(path: "fixture/dryer-state").appending(queryItems: [.init(name: "state", value: "2"), .init(name: "remaining", value: "30")]))
+        advance.httpMethod = "POST"
+        _ = try await URLSession.shared.data(for: advance)
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.tabBars.buttons["家电"].waitForExistence(timeout: 10))
+        showNotifications(in: app)
+        XCTAssertTrue(springboard.staticTexts["50%"].waitForExistence(timeout: 5))
+        capture(springboard, "Dryer activity percentage follows updated state")
+        springboard.staticTexts["混合"].tap()
+        app.activate()
+        app.tabBars.buttons["门禁"].tap()
         openDoor.tap()
         guard app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "已开门")).firstMatch.waitForExistence(timeout: 10) else { XCTFail("Confirmed result must be visible"); return }
         capture(app, "Confirmed opening feedback")
@@ -145,7 +161,7 @@ final class GateFlowTests: XCTestCase {
 
         capture(app, "Connection menu compact device identity")
         app.buttons["管理模块"].tap()
-        guard app.navigationBars["模块"].waitForExistence(timeout: 5) else { capture(app, "Module sheet presentation failure"); XCTFail("Module management must present after the connection popover closes"); throw ControlError.unavailable }
+        guard app.navigationBars["模块"].waitForExistence(timeout: 5) else { capture(app, "Module sheet presentation failure"); XCTFail("Module management must open within the connection popover"); throw ControlError.unavailable }
         capture(app, "Shared module management")
         try finishSheet(in: app)
         var finish = URLRequest(url: base.appending(path: "fixture/dryer-state").appending(queryItems: [.init(name: "state", value: "6")]))
@@ -177,6 +193,7 @@ final class GateFlowTests: XCTestCase {
     }
 
     @MainActor private func showNotifications(in app: XCUIApplication) {
+        app.activate()
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.01))
         start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.85)))
     }
