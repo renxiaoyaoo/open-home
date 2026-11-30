@@ -83,12 +83,12 @@ export function DoorApp({ activeByDefault = true }: { activeByDefault?: boolean 
     try {
       const result = await request<Door[]>("/api/v1/doors");
       setDoors(result.data || []); setLoggedIn(true);
-      if (result.meta?.expiredAccountCount) notify(`${result.meta.expiredAccountCount} 个账号需要重新登录`, "error");
+      if (result.meta?.expiredAccountCount) notify(`${result.meta.expiredAccountCount} 个请重新登录`, "error");
       else if (result.meta?.failedAccountCount) notify(`${result.meta.failedAccountCount} 个账号刷新失败`, "error");
       else if (!result.data?.length) notify("没有可用门禁");
       else if (result.message) notify(result.message);
     } catch (error) {
-      if (error instanceof Error && "status" in error && error.status === 401) notify("账号需要重新登录", "error");
+      if (error instanceof Error && "status" in error && error.status === 401) notify("请重新登录", "error");
       else notify(error instanceof Error ? error.message : "门禁加载失败", "error");
     } finally { setBusy(null); }
   }, [notify]);
@@ -149,14 +149,14 @@ export function DoorApp({ activeByDefault = true }: { activeByDefault?: boolean 
     if (openingRef.current) return;
     const feedback = prepareUnlockFeedback();
     openingRef.current = true; setBusy(door.id);
-    setToast({ text: `${door.name}：正在开门…`, kind: "info", prominent: true });
+    setToast(null);
     try {
-      const result = await request(`/api/v1/doors/${door.handle}/open`, { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() } });
+      await request(`/api/v1/doors/${door.handle}/open`, { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() } });
       feedback.success();
-      setToast({ text: `${door.name}：${result.message || "开门请求已确认"}`, kind: "success", prominent: true });
+      setToast({ text: "已开门", kind: "success", prominent: true });
     } catch (error) {
       feedback.failure();
-      setToast({ text: `${door.name}：${error instanceof Error && "status" in error && error.status === 401 ? "账号需要重新登录" : error instanceof Error ? error.message : "开门失败"}`, kind: "error", prominent: true });
+      setToast({ text: error instanceof Error && "status" in error && error.status === 401 ? "请重新登录" : error instanceof Error ? error.message : "开门失败", kind: "error", prominent: true });
     } finally { feedback.dispose(); openingRef.current = false; setBusy(null); }
   }
 
@@ -173,7 +173,7 @@ export function DoorApp({ activeByDefault = true }: { activeByDefault?: boolean 
         const applied = result.data?.find((item) => item.id === door.id)?.selected === selected;
         notify(result.message || "常用门禁已更新", applied ? "success" : "info");
       } catch (error) {
-        if (error instanceof Error && "status" in error && error.status === 401) notify("账号需要重新登录", "error");
+        if (error instanceof Error && "status" in error && error.status === 401) notify("请重新登录", "error");
         else notify(error instanceof Error ? error.message : "保存失败", "error");
       } finally {
         savingDoorIdsRef.current.delete(door.id);
@@ -196,7 +196,7 @@ export function DoorApp({ activeByDefault = true }: { activeByDefault?: boolean 
       const next = { value: result.data.password, validUntil: Date.parse(result.data.validUntil) };
       setPasswords((value) => ({ ...value, [door.id]: next }));
       await navigator.clipboard?.writeText(next.value);
-      notify("密码已复制", "success");
+      notify("已复制", "success");
     } catch (error) { notify(error instanceof Error ? error.message : "获取密码失败", "error"); }
     finally { setBusy(null); }
   }
@@ -218,7 +218,7 @@ export function DoorApp({ activeByDefault = true }: { activeByDefault?: boolean 
       {toast && <OperationNotice notice={toast} />}
 
       <section className="mx-auto w-full max-w-[520px]">
-        {!initialized ? <ResourceLoading label="正在读取门禁" /> : !loggedIn || showLogin ? (
+        {!initialized ? <ResourceLoading label="加载中…" /> : !loggedIn || showLogin ? (
           <form onSubmit={(event) => event.preventDefault()} className="rounded-[18px] border border-[#dedbd3] bg-[#fbfaf7] p-6 sm:p-8">
             <div className="mb-8"><div className="mb-5 grid h-10 w-10 place-items-center rounded-[10px] bg-[#f0ebe5] text-[#9a5a45]"><Smartphone size={19} /></div><h2 className="font-display text-[30px] font-medium tracking-[-.035em] text-[#2d2d2a]">{loggedIn ? "添加账号" : "登录"}</h2><p className="mt-2 text-sm text-[#77736b]">{loggedIn ? "连接另一个门禁账号" : "使用短信验证码登录"}</p></div>
             <div className="space-y-3">

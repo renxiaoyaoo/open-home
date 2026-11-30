@@ -193,7 +193,7 @@ the owner to send a short-lived password at that moment.
 Owner clients manage grants at `/api/v1/guest-grants`; guest readers and explicit
 open actions use `/api/v1/guest-access`. The self-contained visitor page lives
 under `/api/v1/guest-access/visit` on the configured non-interactive API origin.
-Share secrets stay in the URL fragment until the page reads and removes it;
+Share secrets stay in the URL fragment so a reload keeps the same access;
 subsequent requests use a bearer header with credentials omitted. They are not
 included in preview requests, referrers, owner list responses or audit events.
 
@@ -280,13 +280,15 @@ doors remain independent. Records label expiry and remaining/allowed uses,
 provide active-link copying and regeneration, and reveal activity in a plain
 DisclosureGroup/details section. System sharing is omitted.
 
-The visitor receives only large named opening buttons and necessary outcome
-messages. Its API projection omits expiry, quotas and grouped door identities,
+The visitor page is titled “开门” and shows only door names on large buttons,
+with concise outcome messages below all controls so opening never shifts them. Its API projection omits expiry, quotas and
+grouped door identities,
 not merely their rendered labels. Link secrets remain encrypted for repeated
 owner copying; no plaintext secret is stored in a resource cache or owner list.
 
 In iOS, gate, dryer and lock actions are distinct native styled buttons outside
-information lists. Vehicle measurements and settings retain appropriate native
-data lists/forms. Shared semantic notices sit outside action rows; reduced-motion
+information lists. Vehicle measurements use the same resource title,
+semantic panels and spacing; settings retain native forms. Shared semantic notices sit outside action rows;
+reduced-motion
 settings suppress the dryer clock blink and visitor spinner animation. Native
 navigation, sheets, disclosure and steppers provide standard interaction.

@@ -57,17 +57,17 @@ final class GateViewModel {
         OpenHomeUnlockFeedback.began()
         busyID = resource.id; defer { busyID = nil }
         let revision = ModuleSessionState.revision
-        notify("\(resource.name)：正在开门…", prominent: true)
+        message = nil
         do {
             let result = try await provider.open(resourceHandle: resource.handle, idempotencyKey: UUID().uuidString)
             guard revision == ModuleSessionState.revision else { return }
             guard result.ok else { throw APIError.server(status: 400, message: result.message) }
             OpenHomeUnlockFeedback.succeeded()
-            notify("\(resource.name)：\(result.message.isEmpty ? "开门请求已确认" : result.message)", kind: .success, prominent: true)
+            notify("已开门", kind: .success, prominent: true)
         } catch {
             guard revision == ModuleSessionState.revision else { return }
             OpenHomeUnlockFeedback.failed()
-            notify("\(resource.name)：\(error.localizedDescription)", kind: .error, prominent: true)
+            notify(error.localizedDescription, kind: .error, prominent: true)
         }
     }
 
@@ -95,7 +95,7 @@ final class GateViewModel {
             return
         }
         UIPasteboard.general.string = value.password
-        notify("密码已复制")
+        notify("已复制")
     }
 
     func setFavorite(_ resource: GateResource, selected: Bool) async {
@@ -108,8 +108,8 @@ final class GateViewModel {
             guard revision == ModuleSessionState.revision else { discardDisplayedContent(); return }
             resources = value
             let actual = value.first { $0.id == resource.id }?.selected
-            if actual == selected { notify(selected ? "已加入常用门禁" : "已移出常用门禁", kind: .success) }
-            else { notify(actual == true ? "厂商仍将此门禁列为常用" : "厂商未将此门禁加入常用") }
+            if actual == selected { notify(selected ? "已加入常用" : "已移出常用", kind: .success) }
+            else { notify(actual == true ? "仍为常用" : "未加入常用") }
         } catch is CancellationError { return }
         catch let error as URLError where error.code == .cancelled { return }
         catch { await load(); notify(error.localizedDescription, kind: .error) }
@@ -136,9 +136,9 @@ struct GateView: View {
 
     var body: some View {
         Group {
-            if model.isLoading && model.resources.isEmpty { ProgressView("正在读取门禁").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            if model.isLoading && model.resources.isEmpty { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
             else if model.resources.isEmpty {
-                OpenHomeUnavailable(title: "还没有门禁", systemImage: "door.left.hand.closed", description: model.message, actionTitle: "重试") { Task { await model.load() } }
+                OpenHomeUnavailable(title: "暂无门禁", systemImage: "door.left.hand.closed", description: model.message, actionTitle: "重试") { Task { await model.load() } }
             }
             else {
                 ScrollView {
@@ -332,7 +332,7 @@ private struct GuestLinkResultView: View {
     @State private var copied = false
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Label("链接已生成", systemImage: "checkmark.circle.fill")
+            Label("已生成", systemImage: "checkmark.circle.fill")
                 .font(.title2.weight(.semibold)).foregroundStyle(.green)
             OpenHomePanel { GuestGrantDetails(grant: grant) }
             if let url = grant.shareURL {
@@ -340,12 +340,12 @@ private struct GuestLinkResultView: View {
                     UIPasteboard.general.string = url.absoluteString
                     copied = true
                 } label: {
-                    Label(copied ? "链接已复制" : "复制链接", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    Label(copied ? "已复制" : "复制链接", systemImage: copied ? "checkmark" : "doc.on.doc")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large)
                 .accessibilityIdentifier("guest-result-copy")
-                .accessibilityLabel(copied ? "链接已复制" : "复制链接")
+                .accessibilityLabel(copied ? "已复制" : "复制链接")
             }
         }
     }
@@ -530,7 +530,7 @@ private struct GuestAccessManagementView: View {
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { created = nil } } }
                 }
             }
-            .confirmationDialog("使此链接立即失效？", isPresented: Binding(get: { revoking != nil }, set: { if !$0 { revoking = nil } }), titleVisibility: .visible) {
+            .confirmationDialog("让链接失效？", isPresented: Binding(get: { revoking != nil }, set: { if !$0 { revoking = nil } }), titleVisibility: .visible) {
                 Button("确认失效", role: .destructive) {
                     guard let grant = revoking else { return }
                     Task { await perform { let _: Envelope<GuestGrant> = try await client.request("guest-grants/\(grant.id)", method: "DELETE"); try await load(); if expanded.contains(grant.id) { let events: Envelope<[GuestAuditEvent]> = try await client.get("guest-grants/\(grant.id)/audit"); audit[grant.id] = events.data }; revoking = nil } }

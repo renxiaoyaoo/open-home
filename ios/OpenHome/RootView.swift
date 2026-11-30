@@ -52,7 +52,7 @@ struct RootView: View {
                 else { model.disconnect() }
             }
             Button("取消", role: .cancel) {}
-        } message: { Text("此设备会退出 OpenHome，需要重新连接才能继续使用。") }
+        } message: { Text("断开后需重新连接") }
         .task(id: model.connection?.deviceCredentialID) { await model.validateCenter(deviceName: UIDevice.current.name) }
         .onOpenURL { url in Task { await activate(url) } }
         .alert("无法连接 OpenHome", isPresented: Binding(get: { activationError != nil }, set: { if !$0 { activationError = nil } })) {
@@ -226,7 +226,7 @@ private struct ConnectionSetupView: View {
             } else {
                 Section {
                     if model.directProviders.installed.isEmpty {
-                        ContentUnavailableView("没有可用的直连模块", systemImage: "shippingbox", description: Text("此构建未安装直连 Provider"))
+                        ContentUnavailableView("没有可用的直连模块", systemImage: "shippingbox", description: Text("未安装直连模块"))
                     } else {
                         ForEach(AppModel.Module.allCases.filter { model.directProviders.installed.contains($0.providerID) }) { module in
                                 let selected = directProviders.contains(module.providerID)
@@ -492,12 +492,32 @@ struct OpenHomeNotice: View {
 @MainActor
 enum OpenHomeUnlockFeedback {
     private static var player: AVAudioPlayer?
+    private static var completion: Task<Void, Never>?
     static func began() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
     static func succeeded() {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        guard let url = Bundle.main.url(forResource: "unlock-click", withExtension: "wav") else { return }
-        player = try? AVAudioPlayer(contentsOf: url)
-        player?.play()
+        completion?.cancel()
+        player?.stop()
+        do {
+            guard let url = Bundle.main.url(forResource: "unlock-click", withExtension: "wav") else { return }
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: .mixWithOthers)
+            try session.setActive(true)
+            let sound = try AVAudioPlayer(contentsOf: url)
+            player = sound
+            guard sound.play() else { releaseAudio(); return }
+            completion = Task {
+                do { try await Task.sleep(for: .seconds(sound.duration + 0.1)) } catch { return }
+                releaseAudio()
+            }
+        } catch {
+            releaseAudio()
+            print("OpenHome: unlock audio unavailable")
+        }
+    }
+    private static func releaseAudio() {
+        player = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
     static func failed() { UINotificationFeedbackGenerator().notificationOccurred(.error) }
 }

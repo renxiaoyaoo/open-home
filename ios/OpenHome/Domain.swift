@@ -81,7 +81,7 @@ struct GuestAuditEvent: Decodable, Sendable {
     var label: String {
         if kind == "created" { return "已创建" }
         if kind == "revoked" { return "已设为失效" }
-        let result = ["pending": "正在确认", "success": "请求已确认", "failed": "未成功", "unknown": "结果待确认", "denied": "未执行"][state ?? ""] ?? "未知"
+        let result = ["pending": "正在确认", "success": "已开门", "failed": "未成功", "unknown": "结果待确认", "denied": "未执行"][state ?? ""] ?? "未知"
         let change = remainingBefore.flatMap { before in remainingAfter.map { " · 剩余次数 \(before) → \($0)" } } ?? ""
         return "\(doorName ?? "门禁") · \(result)\(change)"
     }

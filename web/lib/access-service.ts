@@ -30,7 +30,7 @@ async function performOpen(handle: string): Promise<OpenResult> {
   const payload = await providerPost("mobile", accessRoute("operate"), openDoorBody(door.doorControlId, door.communityId), { sessionId: session.sessionId, signingToken: session.signingToken, openId: session.openId, signing: "mobile-body", encoding: "query", context: session.context });
   await persistCentralSession(door.accountId, session);
   const ok = isSuccess(payload);
-  return { ok, message: upstreamMessage(payload, ok ? "开门请求成功" : "开门失败") };
+  return { ok, message: ok ? "已开门" : upstreamMessage(payload, "开门失败") };
 }
 
 export async function openPublicDoor(handle: string, idempotencyKey: string) {

@@ -16,8 +16,8 @@ const grant: GuestGrant = {
 test("visitor contract exposes only actionable controls and outcomes", () => {
   const view = guestVisit(grant);
   assert.deepEqual(view.actions.map(({ id, label, available }) => ({ id, label, available })), [
-    { id: "entrance", label: "开大门", available: true },
-    { id: "unit", label: "开单元门", available: true },
+    { id: "entrance", label: "大门", available: true },
+    { id: "unit", label: "单元门", available: true },
   ]);
   const result = guestOpenResult({ grant, results: [{ state: "success" }, { state: "failed" }] });
   assert.equal(result.success, false, "partial opening must not report complete success");

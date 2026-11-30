@@ -97,9 +97,9 @@ struct VehicleView: View {
     var body: some View {
         Group {
             if model.signedOut || model.message?.contains("登录") == true { OpenHomeUnavailable(title: "尚未登录", systemImage: "person.crop.circle.badge.xmark", description: model.message) }
-            else if let value = model.snapshot { vehicleList(value) }
-            else if model.isLoading { ProgressView("正在读取车辆").frame(maxWidth: .infinity, maxHeight: .infinity) }
-            else { OpenHomeUnavailable(title: "还没有车辆内容", systemImage: "car.side", description: model.message, actionTitle: "重试") { Task { await model.loadDetail() } } }
+            else if let value = model.snapshot { vehicleContent(value) }
+            else if model.isLoading { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else { OpenHomeUnavailable(title: "暂无车辆", systemImage: "car.side", description: model.message, actionTitle: "重试") { Task { await model.loadDetail() } } }
         }
         .onChange(of: appModel.sessionRevision) { _, _ in model.applySessionChange() }
         .task(id: scenePhase) {
@@ -110,66 +110,73 @@ struct VehicleView: View {
         .refreshable { await model.loadDetail() }
     }
 
-    private func vehicleList(_ value: VehicleSnapshot) -> some View {
-        List {
-            Section {
-                valueRow("状态", value.state.label, tone: statusColor(value.state.label))
-                valueRow("续航", "\(number(value.totalRangeKM)) km", emphasize: true)
-                fuelRow("电", percent: value.batteryPercent, range: value.electricRangeKM)
-                fuelRow("油", percent: value.fuelPercent, range: value.fuelRangeKM)
-                locationRow(value)
-                valueRow("信号", connectionLabel(value), tone: statusColor(connectionLabel(value)))
-                valueRow("更新时间", updateValue)
-            } header: {
+    private func vehicleContent(_ value: VehicleSnapshot) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
                 moduleTitle(displayName(value)) {
                     if model.vehicles.count > 1 { Menu { ForEach(model.vehicles) { vehicle in Button(vehicle.name) { Task { await model.selectVehicle(vehicle.id) } } } } label: { Image(systemName: "chevron.up.chevron.down") }.accessibilityLabel("选择车辆") }
                 }
-            }
-            Section("里程") {
-                valueRow("总里程", measure(value.odometerKM, "公里"), emphasize: true)
-                valueRow("EV 里程", measure(value.evMileageKM, "公里"))
-                valueRow("HEV 里程", measure(value.hevMileageKM, "公里"))
-                valueRow("车内温度", measure(value.cabinTemperatureC, "℃"))
-            }
-            Section("车辆状态") {
-                valueRow("车门", doorStatus(value), tone: statusColor(doorStatus(value)))
-                valueRow("车窗", opening(value.windowsOpen), tone: statusColor(opening(value.windowsOpen)))
-                valueRow("前舱盖", openLabel(value.hoodOpen), tone: statusColor(openLabel(value.hoodOpen)))
-                valueRow("后备箱", openLabel(value.trunkOpen), tone: statusColor(openLabel(value.trunkOpen)))
-            }
-            if let tire = value.tirePressureKPA {
-                Section("胎压") { tirePanel(tire) }
-            }
-            Section("整车状态") {
-                valueRow("防盗状态", security(value.securityState), tone: statusColor(security(value.securityState)))
-                valueRow("动力模式", driveMode(value.driveMode), tone: statusColor(driveMode(value.driveMode)))
-                valueRow("OK 指示灯", value.okIndicator.map { $0 ? "点亮" : "熄灭" } ?? "—", tone: statusColor(value.okIndicator.map { $0 ? "点亮" : "熄灭" } ?? "—"))
-                valueRow("行驶状态", value.state.label, tone: statusColor(value.state.label))
-                valueRow("车速", unit(value.speedKPH, "公里/小时"))
-                valueRow("功率", unit(value.powerOutputKW, "千瓦"))
-                valueRow("发动机冷却液温度", unit(value.engineCoolantC, "℃"))
-            }
-            if let health = value.health { Section("健康检测") { healthRows(health) } }
-            if let energy = model.energy {
-                Section("最近 \(number(energy.recentDistanceKm ?? 50)) km平均行车能耗") { recentEnergyRows(energy) }
-                if let breakdown = energy.breakdown { Section { breakdownChart(breakdown) } }
-                if !energy.recentTrend.isEmpty {
-                    Section("近期能耗") {
-                        trendChart(latestTrend(energy.recentTrend)).frame(maxWidth: .infinity)
+                OpenHomePanel {
+                    valueRow("状态", value.state.label, tone: statusColor(value.state.label))
+                    valueRow("续航", "\(number(value.totalRangeKM)) km", emphasize: true)
+                    fuelRow("电", percent: value.batteryPercent, range: value.electricRangeKM)
+                    fuelRow("油", percent: value.fuelPercent, range: value.fuelRangeKM)
+                    locationRow(value)
+                    valueRow("信号", connectionLabel(value), tone: statusColor(connectionLabel(value)))
+                    valueRow("更新时间", updateValue)
+                }
+                vehicleSection("里程") {
+                    valueRow("总里程", measure(value.odometerKM, "公里"), emphasize: true)
+                    valueRow("EV 里程", measure(value.evMileageKM, "公里"))
+                    valueRow("HEV 里程", measure(value.hevMileageKM, "公里"))
+                    valueRow("车内温度", measure(value.cabinTemperatureC, "℃"))
+                }
+                vehicleSection("车辆状态") {
+                    valueRow("车门", doorStatus(value), tone: statusColor(doorStatus(value)))
+                    valueRow("车窗", opening(value.windowsOpen), tone: statusColor(opening(value.windowsOpen)))
+                    valueRow("前舱盖", openLabel(value.hoodOpen), tone: statusColor(openLabel(value.hoodOpen)))
+                    valueRow("后备箱", openLabel(value.trunkOpen), tone: statusColor(openLabel(value.trunkOpen)))
+                }
+                if let tire = value.tirePressureKPA {
+                    vehicleSection("胎压") { tirePanel(tire) }
+                }
+                vehicleSection("整车状态") {
+                    valueRow("防盗状态", security(value.securityState), tone: statusColor(security(value.securityState)))
+                    valueRow("动力模式", driveMode(value.driveMode), tone: statusColor(driveMode(value.driveMode)))
+                    valueRow("OK 指示灯", value.okIndicator.map { $0 ? "点亮" : "熄灭" } ?? "—", tone: statusColor(value.okIndicator.map { $0 ? "点亮" : "熄灭" } ?? "—"))
+                    valueRow("行驶状态", value.state.label, tone: statusColor(value.state.label))
+                    valueRow("车速", unit(value.speedKPH, "公里/小时"))
+                    valueRow("功率", unit(value.powerOutputKW, "千瓦"))
+                    valueRow("发动机冷却液温度", unit(value.engineCoolantC, "℃"))
+                }
+                if let health = value.health { vehicleSection("健康检测") { healthRows(health) } }
+                if let energy = model.energy {
+                    vehicleSection("最近 \(number(energy.recentDistanceKm ?? 50)) km平均行车能耗") { recentEnergyRows(energy) }
+                    if let breakdown = energy.breakdown { OpenHomePanel { breakdownChart(breakdown) } }
+                    if !energy.recentTrend.isEmpty {
+                        vehicleSection("近期能耗") {
+                            trendChart(latestTrend(energy.recentTrend)).frame(maxWidth: .infinity)
+                        }
+                    }
+                    vehicleSection("累计平均能耗") { cumulativeEnergyRows(energy) }
+                }
+                if let charging = value.chargingState, charging != "unknown" {
+                    vehicleSection("充电") {
+                        valueRow("状态", charging == "charging" ? "正在补能" : charging == "complete" ? "已充满" : "未充电", tone: statusColor(charging == "charging" ? "正在补能" : charging == "complete" ? "已充满" : "未充电"))
+                        if let power = value.chargingPowerKW { valueRow("功率", "\(number(power)) kW") }
+                        if let minutes = value.remainingChargeMinutes { valueRow("剩余", "\(minutes / 60) 小时 \(minutes % 60) 分钟") }
                     }
                 }
-                Section("累计平均能耗") { cumulativeEnergyRows(energy) }
-            }
-            if let charging = value.chargingState, charging != "unknown" {
-                Section("充电") {
-                    valueRow("状态", charging == "charging" ? "正在补能" : charging == "complete" ? "已充满" : "未充电", tone: statusColor(charging == "charging" ? "正在补能" : charging == "complete" ? "已充满" : "未充电"))
-                    if let power = value.chargingPowerKW { valueRow("功率", "\(number(power)) kW") }
-                    if let minutes = value.remainingChargeMinutes { valueRow("剩余", "\(minutes / 60) 小时 \(minutes % 60) 分钟") }
-                }
-            }
-            if let message = model.message { Section { OpenHomeNotice(message: message, kind: .error) }.listRowInsets(EdgeInsets()) }
+                if let message = model.message { OpenHomeNotice(message: message, kind: .error) }
+            }.padding(16)
         }
-        .listStyle(.insetGrouped)
+        .background(Color(uiColor: .systemGroupedBackground))
+    }
+    private func vehicleSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.headline)
+            OpenHomePanel { content() }
+        }
     }
     private func moduleTitle(_ title: String, @ViewBuilder trailing: () -> some View) -> some View {
         HStack(alignment: .firstTextBaseline) {

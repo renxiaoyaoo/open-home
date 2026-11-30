@@ -187,8 +187,8 @@ struct DryerView: View {
                     }.padding(16)
                 }
                 .background(Color(uiColor: .systemGroupedBackground))
-            } else if model.isLoading { ProgressView("正在读取干衣机").frame(maxWidth: .infinity, maxHeight: .infinity) }
-            else { OpenHomeUnavailable(title: "还没有干衣机内容", systemImage: "washer", description: model.message, actionTitle: "重试") { Task { await model.refresh() } } }
+            } else if model.isLoading { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else { OpenHomeUnavailable(title: "暂无干衣机", systemImage: "washer", description: model.message, actionTitle: "重试") { Task { await model.refresh() } } }
         }
         .onChange(of: appModel.sessionRevision) { _, _ in model.discardDisplayedContent() }
         .task(id: scenePhase) {

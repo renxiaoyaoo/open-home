@@ -66,8 +66,8 @@ import UIKit
     private func setRecords(_ kind: RecordKind, _ value: [LockEvent]) { switch kind { case .dynamics: dynamics = value; case .security: security = value; case .operation: operations = value } }
     func copy(_ password: String) {
         UIPasteboard.general.string = password
-        notice = "密码已复制"
-        Task { try? await Task.sleep(for: .seconds(2.2)); if notice == "密码已复制" { notice = nil } }
+        notice = "已复制"
+        Task { try? await Task.sleep(for: .seconds(2.2)); if notice == "已复制" { notice = nil } }
     }
     func createPassword() async {
         guard !selectedDeviceID.isEmpty, !isCreatingPassword else { return }; isCreatingPassword = true; defer { isCreatingPassword = false }
@@ -136,8 +136,8 @@ struct LockView: View {
                     }.padding(16)
                 }
                 .background(Color(uiColor: .systemGroupedBackground))
-            } else if model.isLoading { ProgressView("正在读取门锁").frame(maxWidth: .infinity, maxHeight: .infinity) }
-            else { OpenHomeUnavailable(title: "还没有门锁内容", systemImage: "lock.shield", description: model.message, actionTitle: "重试") { Task { await model.load() } } }
+            } else if model.isLoading { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else { OpenHomeUnavailable(title: "暂无门锁", systemImage: "lock.shield", description: model.message, actionTitle: "重试") { Task { await model.load() } } }
         }
         .safeAreaInset(edge: .bottom) { if let notice = model.notice { OpenHomeNotice(message: notice, kind: .success).padding(16) } }
         .onChange(of: appModel.sessionRevision) { _, _ in model.discardDisplayedContent() }

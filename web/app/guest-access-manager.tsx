@@ -8,7 +8,7 @@ type Door = { id: string; name: string; communityName?: string | null; canAggreg
 type Choice = { entrance: boolean; maxUses: number };
 type CreatedGrant = GuestGrant & { shareURL: string };
 const states: Record<string, string> = { active: "有效", expired: "已到期", revoked: "已失效", exhausted: "次数已用完" };
-const outcomes: Record<string, string> = { pending: "确认中", success: "开门请求已确认", failed: "开门失败", unknown: "请确认门是否已开", denied: "未执行" };
+const outcomes: Record<string, string> = { pending: "确认中", success: "已开门", failed: "开门失败", unknown: "请确认门是否已开", denied: "未执行" };
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/v1/guest-grants${path}`, { ...init, signal: AbortSignal.timeout(20000), cache: "no-store", headers: { "Content-Type": "application/json" } });
   const result = await response.json() as { ok: boolean; message?: string; data: T };
@@ -17,7 +17,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 }
 async function copyLink(url: string) {
   try { await navigator.clipboard.writeText(url); }
-  catch { throw new Error("复制失败，请检查浏览器剪贴板权限后重试。"); }
+  catch { throw new Error("复制失败，请允许访问剪贴板"); }
 }
 function time(value: number) { return new Date(value).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }); }
 function Details({ grant }: { grant: GuestGrant }) {
@@ -81,10 +81,10 @@ export function GuestAccessManager({ doors, onClose }: { doors: Door[]; onClose:
         {!!grants.length && <button className="secondary-button w-full" disabled={busy} onClick={() => void run(showRecords)}>返回记录</button>}
       </section>}
       {page === "share" && created && <section className="space-y-5">
-        <div className="flex items-center gap-2 text-lg font-semibold"><Check className="text-[#4d7052]" aria-hidden="true" />链接已生成</div>
+        <div className="flex items-center gap-2 text-lg font-semibold"><Check className="text-[#4d7052]" aria-hidden="true" />已生成</div>
         <div className="rounded-[10px] bg-[#fbfaf7] p-4"><Details grant={created} /></div>
         <div className="flex gap-3">
-          <button className="primary-button w-full bg-[#9a654f]" disabled={busy} onClick={() => void run(async () => { await copyLink(created.shareURL); setCopied(true); })}><Copy size={18} aria-hidden="true" />{copied ? "链接已复制" : "复制链接"}</button>
+          <button className="primary-button w-full bg-[#9a654f]" disabled={busy} onClick={() => void run(async () => { await copyLink(created.shareURL); setCopied(true); })}><Copy size={18} aria-hidden="true" />{copied ? "已复制" : "复制链接"}</button>
         </div>
         <button className="secondary-button w-full" disabled={busy} onClick={() => void run(showRecords)}><ChevronLeft size={18} aria-hidden="true" />返回记录</button>
       </section>}
@@ -96,7 +96,7 @@ export function GuestAccessManager({ doors, onClose }: { doors: Door[]; onClose:
           <div className="flex items-start justify-between gap-3"><div className="space-y-1"><strong className={grant.state === "active" && grant.expiresAt > now ? "text-[#4d7052]" : "text-[#69665f]"}>{states[grant.expiresAt <= now && grant.state === "active" ? "expired" : grant.state]}</strong><p className="text-xs text-[#69665f]">{time(grant.createdAt)} 创建</p></div>{grant.state === "active" && grant.expiresAt > now && <button className="secondary-button text-[#9b4d38]" disabled={busy} onClick={() => setRevoking(grant.id)}>设为失效</button>}</div>
           <Details grant={grant} />
           <div className="flex flex-wrap gap-3">{grant.canCopy && grant.state === "active" && grant.expiresAt > now && <button className="secondary-button" disabled={busy} onClick={() => void run(async () => { const value = await api<{ shareURL: string }>(`/${grant.id}`); await copyLink(value.shareURL); setCopiedRecord(grant.id); })}><Copy size={16} aria-hidden="true" />{copiedRecord === grant.id ? "已复制" : "复制链接"}</button>}<button className="secondary-button flex-1" disabled={busy} onClick={() => void run(() => create(grant.id))}>再次生成链接</button></div>
-          {revoking === grant.id && <div role="alert" className="space-y-2 border-t border-[#dedbd3] pt-3"><p className="text-sm">使此链接立即失效？</p><div className="flex gap-3"><button className="secondary-button" disabled={busy} onClick={() => void run(async () => { await api(`/${grant.id}`, { method: "DELETE" }); setRevoking(undefined); const records = await api<GuestGrant[]>(""); if (audit[grant.id]) { const events = await api<GuestAuditEvent[]>(`/${grant.id}/audit`); setAudit(current => ({ ...current, [grant.id]: events })); } setGrants(records); })}>确认失效</button><button className="secondary-button" onClick={() => setRevoking(undefined)}>取消</button></div></div>}
+          {revoking === grant.id && <div role="alert" className="space-y-2 border-t border-[#dedbd3] pt-3"><p className="text-sm">让链接失效？</p><div className="flex gap-3"><button className="secondary-button" disabled={busy} onClick={() => void run(async () => { await api(`/${grant.id}`, { method: "DELETE" }); setRevoking(undefined); const records = await api<GuestGrant[]>(""); if (audit[grant.id]) { const events = await api<GuestAuditEvent[]>(`/${grant.id}/audit`); setAudit(current => ({ ...current, [grant.id]: events })); } setGrants(records); })}>确认失效</button><button className="secondary-button" onClick={() => setRevoking(undefined)}>取消</button></div></div>}
           <details className="border-t border-[#dedbd3] pt-3 text-sm" onToggle={event => { if (event.currentTarget.open) void run(async () => { const [events, records] = await Promise.all([api<GuestAuditEvent[]>(`/${grant.id}/audit`), api<GuestGrant[]>("")]); setAudit(current => ({ ...current, [grant.id]: events })); setGrants(records); }); }}><summary className="min-h-11 cursor-pointer text-[#69665f]">操作记录</summary><ol className="mt-2 space-y-2">{audit[grant.id]?.map((event, index) => <li key={index}><span className="text-[#69665f]">{time(event.at)}</span><br />{event.kind === "created" ? "已创建" : event.kind === "revoked" ? "已设为失效" : `${event.doorName} · ${outcomes[event.state || ""] || event.state} · 剩余 ${event.remainingBefore} → ${event.remainingAfter} 次`}</li>)}</ol></details>
         </article>)}
       </section>}

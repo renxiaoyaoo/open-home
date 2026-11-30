@@ -92,4 +92,7 @@ current provider favorite policy.
 resampled to mono 22.05 kHz with short fades, of Joseph SARDIN’s
 [Lock, sound 191](https://bigsoundbank.com/lock-s0191.html), released under
 [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
-It is bundled locally and plays only after confirmed opening success.
+Both clients bundle this same sample and play it only after confirmed success.
+The browser copy lives under `web/public/api/v1/guest-access/`; the asset test
+checks that both copies match. Native playback mixes with other audio and
+releases its audio session when the latch finishes.

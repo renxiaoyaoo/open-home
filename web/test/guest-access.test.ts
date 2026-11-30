@@ -13,10 +13,13 @@ test("guest HTML ships parseable local-only code without embedding a share secre
   const html = guestPage("test-nonce");
   const script = html.match(/<script nonce="test-nonce">([\s\S]*?)<\/script>/)?.[1];
   assert.ok(script);
+  assert.ok(html.indexOf('id="status"') > html.indexOf('id="actions"'), "Feedback follows controls so it cannot shift buttons");
   assert.doesNotThrow(() => new Script(script));
   assert.equal(html.includes('src="https://'), false);
   assert.equal(html.includes('href="https://'), false);
-  assert.ok(script.includes("history.replaceState"));
+  assert.ok(script.includes("location.hash.slice(1)"));
+  assert.equal(script.includes("history.replaceState"), false, "Keep the fragment so reload preserves access");
+  assert.equal(/localStorage|sessionStorage/.test(script), false, "Link access does not need a browser cache");
 });
 
 test("Node and D1 create the same durable guest-access tables", () => {

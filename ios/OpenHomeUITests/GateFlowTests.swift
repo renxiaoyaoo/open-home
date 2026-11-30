@@ -39,14 +39,14 @@ final class GateFlowTests: XCTestCase {
         let (statusData, _) = try await URLSession.shared.data(from: base.appending(path: "client/activation-codes").appending(queryItems: [URLQueryItem(name: "id", value: activation.data.activationID)]))
         guard try JSONDecoder().decode(Status.self, from: statusData).data.active == false else { XCTFail("Local fixture activation must be consumed before any opening test"); return }
         openDoor.tap()
-        guard app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "小区东门：开门请求已确认")).firstMatch.waitForExistence(timeout: 10) else { XCTFail("Confirmed result must be visible"); return }
+        guard app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "已开门")).firstMatch.waitForExistence(timeout: 10) else { XCTFail("Confirmed result must be visible"); return }
         capture(app, "Confirmed opening feedback")
         var failureControl = URLRequest(url: base.appending(path: "fixture/open-result").appending(queryItems: [.init(name: "fail", value: "1")]))
         failureControl.httpMethod = "POST"
         let (_, controlResponse) = try await URLSession.shared.data(for: failureControl)
         XCTAssertEqual((controlResponse as? HTTPURLResponse)?.statusCode, 200)
         openDoor.tap()
-        guard app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "小区东门：模拟开门失败")).firstMatch.waitForExistence(timeout: 10) else { XCTFail("Failure must remain visible without success feedback"); return }
+        guard app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "模拟开门失败")).firstMatch.waitForExistence(timeout: 10) else { XCTFail("Failure must remain visible without success feedback"); return }
         capture(app, "Failed opening feedback")
         failureControl.url = base.appending(path: "fixture/open-result").appending(queryItems: [.init(name: "fail", value: "0")])
         _ = try await URLSession.shared.data(for: failureControl)
@@ -78,11 +78,11 @@ final class GateFlowTests: XCTestCase {
         guard (duration.value as? String)?.contains("3.0") == true else { capture(app, "Duration adjustment failure"); XCTFail("Slider must select 3 hours before creation"); return }
         capture(app, "Temporary gate editor")
         app.buttons["guest-create"].tap()
-        XCTAssertTrue(app.staticTexts["链接已生成"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["已生成"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.buttons["分享链接"].exists)
         let resultCopy = app.buttons["guest-result-copy"]
         resultCopy.tap()
-        let resultCopied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "链接已复制"), object: resultCopy)
+        let resultCopied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "已复制"), object: resultCopy)
         await fulfillment(of: [resultCopied], timeout: 5)
         capture(app, "Temporary gate link result")
         struct FixtureGrant: Decodable { struct Door: Decodable { let name: String; let maxUses: Int }; let id: String; let durationMinutes: Int; let doors: [Door] }
@@ -99,7 +99,7 @@ final class GateFlowTests: XCTestCase {
         await fulfillment(of: [copied], timeout: 5)
         let regenerate = app.buttons["guest-regenerate-\(first.id)"]
         try reveal(regenerate, in: app); regenerate.tap()
-        XCTAssertTrue(app.staticTexts["链接已生成"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["已生成"].waitForExistence(timeout: 10))
         let (newData, _) = try await URLSession.shared.data(from: base.appending(path: "guest-grants"))
         let renewed = try XCTUnwrap(JSONDecoder().decode(FixtureGrants.self, from: newData).data.first)
         XCTAssertNotEqual(renewed.id, first.id)

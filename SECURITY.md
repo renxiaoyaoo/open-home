@@ -6,7 +6,9 @@ Temporary gate links are bearer capabilities scoped to selected doors,
 (default 90). Owners can revoke them early. Regeneration revalidates current
 access and creates independent authorization without extending existing links.
 Never send a link to an unintended recipient: forwarding it transfers its
-remaining authority. Grant targets and recoverable link secrets are encrypted at rest; lookup uses
+remaining authority. The visitor preserves the URL fragment for reload;
+it never writes the secret to browser storage, query parameters or cookies. Grant targets and recoverable link secrets
+are encrypted at rest; lookup uses
 a keyed hash. Only an authenticated owner can copy a still-active link again.
 Owner lists, visitor responses and audit events exclude raw link secrets and
 provider credentials. Visitor responses also omit expiry, quotas, community
