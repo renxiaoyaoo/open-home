@@ -316,7 +316,7 @@ struct VehicleView: View {
             if let mapURL = location.isEmpty ? nil : mapURL(location) {
                 Link(location, destination: mapURL).multilineTextAlignment(.trailing)
             } else {
-                Text(location.isEmpty ? "暂无停车位置" : location).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                Text(location.isEmpty ? "未知" : location).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
             }
         }
     }
@@ -346,10 +346,10 @@ struct VehicleView: View {
         }
         .frame(maxWidth: .infinity)
     }
-    private func doorStatus(_ value: VehicleSnapshot) -> String { if any(value.doorsOpen) { return "有打开" }; if any(value.doorsUnlocked) { return "已关未锁" }; return value.doorsOpen == nil && value.doorsUnlocked == nil ? "状态未知" : "已关已锁" }
-    private func opening(_ value: VehicleCornerState?) -> String { value == nil ? "状态未知" : any(value) ? "有打开" : "已关" }
+    private func doorStatus(_ value: VehicleSnapshot) -> String { if any(value.doorsOpen) { return "有打开" }; if any(value.doorsUnlocked) { return "已关未锁" }; return value.doorsOpen == nil && value.doorsUnlocked == nil ? "未知" : "已关已锁" }
+    private func opening(_ value: VehicleCornerState?) -> String { value == nil ? "未知" : any(value) ? "有打开" : "已关" }
     private func any(_ value: VehicleCornerState?) -> Bool { [value?.frontLeft, value?.frontRight, value?.rearLeft, value?.rearRight].contains(true) }
-    private func openLabel(_ value: Bool?) -> String { value == nil ? "状态未知" : value == true ? "已打开" : "已关" }
+    private func openLabel(_ value: Bool?) -> String { value == nil ? "未知" : value == true ? "已打开" : "已关" }
     private func security(_ value: String?) -> String { switch value { case "normal": "正常"; case "setting": "设防中"; case "active": "已设防"; default: "—" } }
     private func driveMode(_ value: String?) -> String { value == "electric" ? "纯电" : value == "hybrid" ? "混动" : "—" }
     private func healthLabel(_ value: String?) -> String { value == "normal" ? "正常" : value == "warning" ? "异常" : "—" }

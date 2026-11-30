@@ -17,7 +17,7 @@ function render(){
  for(const action of view.actions){const button=document.createElement('button');if(busy&&busyID===action.id){const spinner=document.createElement('span');spinner.className='spinner';spinner.setAttribute('aria-hidden','true');button.append(spinner)}button.append(document.createTextNode(action.label));button.disabled=busy||!action.available;button.setAttribute('aria-busy',String(busy&&busyID===action.id));button.addEventListener('click',()=>open(action));actions.append(button)}
  refresh.disabled=busy;refresh.hidden=view.state!=='active'||!view.needsRefresh;
 }
-async function load(){try{view=await api('');render();note(view.state==='active'?(view.needsRefresh?'请确认门是否已开':''):'链接已失效')}catch(error){note('暂时无法使用，请联系发送人','error');refresh.hidden=false}}
+async function load(){try{view=await api('');render();note(view.state==='active'?(view.needsRefresh?'请确认门是否已开':''):'链接已失效')}catch(error){const invalid=[400,401,403,410].includes(error.status);note(invalid?'链接已失效':'连接失败，请重试','error');refresh.hidden=invalid}}
 async function open(action){
  if(busy||!action.available)return;
  if(action.requiresConfirmation&&!confirm('确认门还没开？'))return;

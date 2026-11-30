@@ -86,13 +86,24 @@ passed integration test. Inspect the retained XCTest screenshots and runtime
 results before delivery; this fixture does not verify physical opening or
 current provider favorite policy.
 
+## Dryer Live Activity
+
+Foreground monitoring shares the dryer's view model across the app, so a run
+started in another client appears without opening the dryer tab. Activities are
+recovered from ActivityKit by resource identity; idle, finished, fault and off
+states dismiss them immediately, including after relaunch. Progress and finish
+time are estimates from the selected program and reported remaining minutes.
+Paused and scheduled states do not show a running countdown.
+
+Free only synchronizes while the app can execute. It cannot receive APNs events
+while closed. Full retains remote update/end support; remote push-to-start is
+not implemented, and paid signing/delivery remains unverified on a Personal Team.
+
 ## Unlock sound
 
-`OpenHome/Resources/unlock-click.wav` is a 0.55-second excerpt (1.18–1.73s),
-resampled to mono 22.05 kHz with short fades, of Joseph SARDIN’s
-[Lock, sound 191](https://bigsoundbank.com/lock-s0191.html), released under
-[CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+`OpenHome/Resources/unlock-click.wav` contains the user-selected unlock sample,
+converted to mono 16-bit PCM at 22.05 kHz without trimming or changing its speed.
 Both clients bundle this same sample and play it only after confirmed success.
 The browser copy lives under `web/public/api/v1/guest-access/`; the asset test
-checks that both copies match. Native playback mixes with other audio and
-releases its audio session when the latch finishes.
+checks that both copies match and contain audible PCM samples. Native playback
+mixes with other audio and releases its audio session when the sample finishes.

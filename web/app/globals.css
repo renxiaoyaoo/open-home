@@ -11,7 +11,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .surface-card { border: 1px solid #dedbd3; border-radius: 18px; background: #fbfaf7; box-shadow: 0 8px 24px rgb(45 45 42 / .035); }
 .form-field { height: 56px; width: 100%; border: 1px solid #d8d4cb; border-radius: 10px; background: white; padding: 0 16px; outline: none; }
 .form-field:focus { border-color: #8b9380; box-shadow: 0 0 0 2px rgb(101 112 85 / .1); }
-.primary-button, .secondary-button { min-height: 44px; border-radius: 10px; padding: 0 14px; font-size: 14px; font-weight: 600; transition: transform .15s, opacity .15s; }
+.primary-button, .secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; vertical-align: middle; min-height: 44px; border-radius: 10px; padding: 0 14px; font-size: 14px; font-weight: 600; transition: transform .15s, opacity .15s; }
+.primary-button > span:has(> svg), .secondary-button > span:has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.primary-button svg, .secondary-button svg, .icon-button svg, .app-toast > svg { flex-shrink: 0; margin-inline: 0; }
 .primary-button { color: white; }
 .secondary-button { background: #ece9e2; color: #55534d; }
 .primary-button:active, .secondary-button:active { transform: scale(.98); }

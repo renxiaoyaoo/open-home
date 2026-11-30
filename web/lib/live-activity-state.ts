@@ -21,14 +21,18 @@ export function dryerLiveActivity(raw: unknown, now = new Date()): LiveActivityS
   const remaining = Math.max(0, Number(properties["dryer.remainingRunningTime"]) || 0);
   const program = DRYER_PROGRAMS.find((item) => item.value === Number(properties["dryer.currentDryingProgramId"]));
   const states: Record<string, string> = { "1": "待机", "2": "烘干中", "3": "已暂停", "4": "已预约", "5": "设备故障", "6": "烘干完成", "7": "待机", "8": "预约暂停", "9": "暂停锁定" };
-  const terminal = !power || workStatus === "5" || workStatus === "6";
+  const terminal = !power || !["2", "3", "4", "8", "9"].includes(workStatus);
+  const total = Math.max(remaining, program?.minutes ?? 0);
+  const end = workStatus === "2" ? expectedEnd(now, remaining) : null;
   return {
     event: terminal ? "end" : "update",
     state: {
       title: "干衣机",
       state: !power ? "已关机" : states[workStatus] || "已开机",
       detail: program?.name || null,
-      expectedEnd: workStatus === "2" ? expectedEnd(now, remaining) : null,
+      progress: total > 0 ? Math.min(1, Math.max(0, 1 - remaining / total)) : null,
+      startedAt: end ? new Date(end.getTime() - total * 60_000) : null,
+      expectedEnd: end,
     },
   };
 }

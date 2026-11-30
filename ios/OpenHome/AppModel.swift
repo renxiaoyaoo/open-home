@@ -48,13 +48,16 @@ final class AppModel {
     var selectedModule: Module = .gate { didSet { UserDefaults.standard.set(selectedModule.rawValue, forKey: "openhome.selected-module") } }
     var connection: ConnectionConfiguration? {
         didSet {
+            if oldValue?.enabledProviders.contains(.living) == true && connection?.enabledProviders.contains(.living) != true { stopDryerActivity() }
             if connection?.mode != oldValue?.mode || connection?.centerURL != oldValue?.centerURL || connection?.deviceCredentialID != oldValue?.deviceCredentialID {
+                stopDryerActivity()
                 ModuleSessionState.reset()
                 sessionRevision += 1
             }
         }
     }
     var centerState: CenterState = .disconnected
+    @ObservationIgnored private var dryerSession: (revision: Int, model: DryerViewModel)?
     var sessionRevision = 0
     let directProviders: DirectProviderRegistry
 
@@ -123,6 +126,7 @@ final class AppModel {
     }
 
     func discardModuleCache(_ provider: ProviderID, blockReload: Bool = true) {
+        if provider == .living { stopDryerActivity() }
         if blockReload { ModuleSessionState.block(provider) } else { ModuleSessionState.invalidate() }
         sessionRevision += 1
     }
@@ -135,6 +139,21 @@ final class AppModel {
     func signOutSelectedDirectProvider(sessionStore: DirectSessionStore = DirectSessionStore()) throws {
         try sessionStore.remove(provider: selectedModule.providerID)
         discardModuleCache(selectedModule.providerID)
+    }
+
+    func dryerViewModel() -> DryerViewModel? {
+        guard enabledModules.contains(.living), !ModuleSessionState.isBlocked(.living) else { return nil }
+        if let dryerSession, dryerSession.revision == sessionRevision { return dryerSession.model }
+        guard let factory = providerFactory(), let provider = try? factory.dryerProvider() else { return nil }
+        let value = DryerViewModel(provider: provider, registrar: factory.liveActivityRegistrar())
+        dryerSession = (sessionRevision, value)
+        return value
+    }
+
+    private func stopDryerActivity() {
+        let previous = dryerSession?.model
+        dryerSession = nil
+        Task { await previous?.endLiveActivity() }
     }
 
     func providerFactory(connectionStore: ConnectionStore = ConnectionStore()) -> (any ProviderFactory)? {

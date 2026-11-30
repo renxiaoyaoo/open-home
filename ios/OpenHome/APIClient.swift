@@ -59,7 +59,7 @@ enum APIError: LocalizedError {
         case .unauthorized: "连接已失效，请重新连接"
         case .providerAuthenticationRequired(let message): message
         case .invalidResponse: "返回数据无效"
-        case .server(let status, let message): message ?? "OpenHome 请求失败（\(status)）"
+        case .server(let status, let message): message ?? "请求失败（\(status)）"
         }
     }
 }

@@ -39,7 +39,7 @@ await saveCentralSession("fixture-account", "13800138000", "演示账号", { ses
 const runtime = join(directory, "app");
 cpSync(join(root, ".next/standalone"), runtime, { recursive: true });
 
-let selection = [1, 2, 3]; let opens = 0; let fail = false;
+let selection = [1, 2, 3]; let opens = 0; let fail = false; let dryerState = 2; let dryerReads = 0;
 const door = (id: number) => ({ doorControlId: id, doorControlName: ["", "小区东门", "小区西门", "一单元门", "北侧大门"][id] });
 function json(response: http.ServerResponse, value: unknown) { response.setHeader("content-type", "application/json"); response.end(JSON.stringify(value)); }
 const provider = http.createServer(async (request, response) => {
@@ -65,6 +65,11 @@ const summary = { id: "vehicle", name: "演示车辆", online: true, estimatedRa
 const energy = { recentTrend: [], updatedAt: summary.updatedAt };
 const proxy = http.createServer((request, response) => {
   const url = new URL(request.url || "/", origin); const path = url.pathname; const operation = path.split("/").at(-1); let data: unknown;
+  if (path === "/api/v1/fixture/dryer-state") {
+    if (request.method === "POST") dryerState = Number(url.searchParams.get("state") || 2);
+    json(response, { ok: true, data: { state: dryerState, reads: dryerReads } }); return;
+  }
+  if (path === "/api/v1/dryer/status") dryerReads++;
   if (path === "/api/v1/fixture/open-result" && request.method === "POST") {
     fail = url.searchParams.get("fail") === "1";
     json(response, { ok: true, data: { fail } }); return;
@@ -72,7 +77,7 @@ const proxy = http.createServer((request, response) => {
   // Other module reads are stable presentation fixtures; gate/grant routes
   // below use the actual application, database, authentication and adapter.
   if (path.startsWith("/api/v1/auto/")) data = operation === "profile" ? { displayName: "演示账号" } : operation === "bootstrap" ? { vehicles: [{ id: "vehicle", name: "演示车辆" }], snapshot: { summary, energy } } : operation === "status" ? summary : { summary, energy };
-  if (path.startsWith("/api/v1/dryer/")) data = operation === "profile" ? { displayName: "演示账号" } : operation === "homes" ? { homeList: [{ homegroupId: "home" }] } : operation === "devices" ? { homeList: [{ roomList: [{ applianceList: [{ applianceCode: "dryer", name: "演示干衣机", type: "0xdc" }] }] }] } : operation === "capabilities" ? { programs: [{ value: 2, name: "日常烘干", minutes: 60, group: "日常程序", icon: "shirt" }] } : { "dryer.power": true, "dryer.workStatus": 2, "dryer.currentDryingProgramId": 2, "dryer.remainingRunningTime": 42 };
+  if (path.startsWith("/api/v1/dryer/")) data = operation === "profile" ? { displayName: "演示账号" } : operation === "homes" ? { homeList: [{ homegroupId: "home" }] } : operation === "devices" ? { homeList: [{ roomList: [{ applianceList: [{ applianceCode: "dryer", name: "演示干衣机", type: "0xdc" }] }] }] } : operation === "capabilities" ? { programs: [{ value: 2, name: "日常烘干", minutes: 60, group: "日常程序", icon: "shirt" }] } : { "dryer.power": true, "dryer.workStatus": dryerState, "dryer.currentDryingProgramId": 2, "dryer.remainingRunningTime": dryerState === 6 ? 0 : 42 };
   if (path.startsWith("/api/v1/lock/")) data = operation === "profile" ? { displayName: "演示账号" } : operation === "devices" ? [{ id: "lock", name: "演示门锁" }] : operation === "detail" ? { name: "演示门锁", wifiName: "Home Wi-Fi", wifiSignal: "良好", battery: "80", cameraBattery: "70", batteryUpdatedAt: "2026-11-28T10:20:00Z" } : { items: [] };
   if (data !== undefined) { json(response, { ok: true, data }); return; }
   const forwarded = http.request({ hostname: "127.0.0.1", port: port - 2, path: request.url, method: request.method, headers: { ...request.headers, host: new URL(nativeOrigin).host, "cf-access-jwt-assertion": "fixture-only" } }, (upstream) => { response.writeHead(upstream.statusCode || 502, upstream.headers); upstream.pipe(response); });

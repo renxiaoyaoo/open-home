@@ -5,43 +5,70 @@ import WidgetKit
 struct OpenHomeLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: OpenHomeStatusAttributes.self) { context in
-            HStack(spacing: 12) {
-                Image(systemName: context.attributes.provider == .auto ? "car.side" : "washer")
-                    .frame(width: 36, height: 36).background(.teal.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(context.attributes.resourceName).font(.headline)
-                    HStack(spacing: 5) {
-                        Text(context.state.state)
-                        if let detail = context.state.detail { Text("·"); Text(detail).lineLimit(1) }
-                    }.font(.caption).foregroundStyle(.secondary)
-                    if let progress = context.state.progress {
-                        ProgressView(value: min(max(progress, 0), 1)).tint(.teal)
-                    }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Image(systemName: symbol(context.attributes))
+                    Text(title(context)).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(context.state.state).font(.caption).foregroundStyle(.secondary)
                 }
-                Spacer()
-                if let end = context.state.expectedEnd { Text(timerInterval: timerRange(ending: end), countsDown: true).monospacedDigit().font(.headline) }
-            }.padding()
+                if let end = context.state.expectedEnd {
+                    HStack {
+                        Text("预计 \(end, format: .dateTime.hour().minute()) 结束")
+                        Spacer()
+                        Text(timerInterval: timerRange(ending: end), countsDown: true).monospacedDigit().multilineTextAlignment(.trailing)
+                    }.font(.caption).foregroundStyle(.secondary)
+                } else if context.attributes.provider == .auto, let detail = context.state.detail {
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                }
+                progress(context.state)
+            }.padding(.horizontal, 16).padding(.vertical, 12)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Image(systemName: context.attributes.provider == .auto ? "car.side" : "washer") }
-                DynamicIslandExpandedRegion(.center) { VStack(spacing: 1) { Text(context.attributes.resourceName).font(.headline); Text(context.state.state).font(.caption).foregroundStyle(.secondary) } }
-                DynamicIslandExpandedRegion(.trailing) { if let progress = context.state.progress { Text(progress, format: .percent.precision(.fractionLength(0))) } }
+                DynamicIslandExpandedRegion(.leading) { Image(systemName: symbol(context.attributes)) }
+                DynamicIslandExpandedRegion(.center) {
+                    VStack(spacing: 2) {
+                        Text(title(context)).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(context.state.state).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    if let end = context.state.expectedEnd {
+                        Text(timerInterval: timerRange(ending: end), countsDown: true).monospacedDigit().font(.caption)
+                    }
+                }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 6) {
-                        Text(context.state.detail ?? context.state.state).font(.caption)
-                        if let progress = context.state.progress { ProgressView(value: min(max(progress, 0), 1)).tint(.teal) }
+                        progress(context.state)
+                        if let end = context.state.expectedEnd {
+                            Text("预计 \(end, format: .dateTime.hour().minute()) 结束").font(.caption).foregroundStyle(.secondary)
+                        } else if context.attributes.provider == .auto, let detail = context.state.detail {
+                            Text(detail).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
             } compactLeading: {
-                Image(systemName: context.attributes.provider == .auto ? "car.side" : "washer")
+                Image(systemName: symbol(context.attributes))
             } compactTrailing: {
-                if let end = context.state.expectedEnd { Text(timerInterval: timerRange(ending: end), countsDown: true).monospacedDigit().frame(width: 42) }
-                else { Text(context.state.state.prefix(2)) }
+                if let end = context.state.expectedEnd {
+                    Text(timerInterval: timerRange(ending: end), countsDown: true).monospacedDigit().font(.caption2).frame(width: 50)
+                } else { Text(context.state.state.prefix(2)).font(.caption2) }
             } minimal: {
-                Image(systemName: context.attributes.provider == .auto ? "car.side" : "washer")
+                Image(systemName: symbol(context.attributes))
             }
         }
     }
 
+    @ViewBuilder private func progress(_ state: OpenHomeStatusAttributes.ContentState) -> some View {
+        if let start = state.startedAt, let end = state.expectedEnd, start < end {
+            ProgressView(timerInterval: start...end, countsDown: false).labelsHidden().tint(.teal)
+        } else if let progress = state.progress {
+            ProgressView(value: min(max(progress, 0), 1)).tint(.teal)
+        }
+    }
+    private func title(_ context: ActivityViewContext<OpenHomeStatusAttributes>) -> String {
+        context.attributes.provider == .living ? context.state.detail ?? context.attributes.resourceName : context.attributes.resourceName
+    }
+    private func symbol(_ attributes: OpenHomeStatusAttributes) -> String { attributes.provider == .auto ? "car.side" : "washer" }
     private func timerRange(ending end: Date) -> ClosedRange<Date> { let now = Date(); return now...max(now, end) }
 }

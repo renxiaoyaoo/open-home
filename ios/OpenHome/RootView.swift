@@ -5,6 +5,7 @@ import AVFoundation
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
     @State private var confirmingDirectLogout = false
     @State private var confirmingDisconnect = false
     @State private var showingModules = false
@@ -53,6 +54,15 @@ struct RootView: View {
             }
             Button("取消", role: .cancel) {}
         } message: { Text("断开后需重新连接") }
+        .task(id: "\(model.sessionRevision)-\(scenePhase)-\(model.enabledModules.contains(.living))") {
+            guard scenePhase == .active, let dryer = model.dryerViewModel() else { return }
+            await dryer.refresh(showLoading: dryer.snapshot == nil)
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: dryer.refreshInterval) } catch { return }
+                guard !Task.isCancelled else { return }
+                await dryer.refresh(showLoading: false)
+            }
+        }
         .task(id: model.connection?.deviceCredentialID) { await model.validateCenter(deviceName: UIDevice.current.name) }
         .onOpenURL { url in Task { await activate(url) } }
         .alert("无法连接 OpenHome", isPresented: Binding(get: { activationError != nil }, set: { if !$0 { activationError = nil } })) {
@@ -111,24 +121,62 @@ struct RootView: View {
     }
 
     private var connectionMenu: some View {
-        Menu {
-                if case .connected(let session) = model.centerState {
-                    Label(session.deviceName, systemImage: "iphone")
-                    Label("设备代号 \(String(session.deviceId.suffix(4)).uppercased())", systemImage: "number")
-                } else if case .unavailable = model.centerState {
-                    Button("重新检查连接", systemImage: "arrow.clockwise") { Task { await model.validateCenter() } }
-                } else if model.centerState == .revoked {
-                    Text("连接已失效")
-                }
-                if model.connection?.mode == .direct {
-                    Button("退出当前账号", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { confirmingDirectLogout = true }
-                }
-                Button("管理模块", systemImage: "square.grid.2x2") { showingModules = true }
-                Button("断开连接", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { confirmingDisconnect = true }
-        } label: { Image(systemName: "ellipsis.circle") }
-        .accessibilityLabel("连接管理")
+        ConnectionMenuView(showingModules: $showingModules, confirmingDisconnect: $confirmingDisconnect, confirmingDirectLogout: $confirmingDirectLogout)
     }
 
+}
+
+private struct ConnectionMenuView: View {
+    @Environment(AppModel.self) private var model
+    @Binding var showingModules: Bool
+    @Binding var confirmingDisconnect: Bool
+    @Binding var confirmingDirectLogout: Bool
+    @State private var showingConnectionMenu = false
+    @State private var pendingAction: Action?
+    private enum Action { case modules, disconnect, signOut }
+
+    var body: some View {
+        Button("连接管理", systemImage: "ellipsis.circle") { showingConnectionMenu = true }
+            .labelStyle(.iconOnly)
+            .popover(isPresented: $showingConnectionMenu) {
+                VStack(alignment: .leading, spacing: 8) {
+                    if case .connected(let session) = model.centerState {
+                        HStack(spacing: 8) {
+                            Image(systemName: "iphone").foregroundStyle(.secondary)
+                            Text(session.deviceName).font(.body.weight(.semibold)).lineLimit(1)
+                            Text("#" + String(session.deviceId.suffix(4)).uppercased()).font(.caption.monospaced()).foregroundStyle(.secondary).fixedSize()
+                        }.padding(.vertical, 4)
+                        Divider()
+                    } else if case .unavailable = model.centerState {
+                        Button { showingConnectionMenu = false; Task { await model.validateCenter() } } label: {
+                            Label("检查连接", systemImage: "arrow.clockwise").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                    } else if model.centerState == .revoked { Text("连接已失效").foregroundStyle(.secondary) }
+                    if model.connection?.mode == .direct {
+                        Button(role: .destructive) { pendingAction = .signOut; showingConnectionMenu = false } label: {
+                            Label("退出账号", systemImage: "rectangle.portrait.and.arrow.right").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                    }
+                    Button { pendingAction = .modules; showingConnectionMenu = false } label: {
+                        Label("管理模块", systemImage: "square.grid.2x2").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    Button(role: .destructive) { pendingAction = .disconnect; showingConnectionMenu = false } label: {
+                        Label("断开连接", systemImage: "rectangle.portrait.and.arrow.right").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }.foregroundStyle(.red)
+                }
+                .buttonStyle(.plain).padding(16).frame(width: 280)
+                .presentationCompactAdaptation(.popover)
+                .onDisappear {
+                    let action = pendingAction; pendingAction = nil
+                    switch action {
+                    case .modules: showingModules = true
+                    case .disconnect: confirmingDisconnect = true
+                    case .signOut: confirmingDirectLogout = true
+                    case nil: break
+                    }
+                }
+            }
+    }
 }
 
 private struct ModuleManagementView: View {
@@ -358,7 +406,7 @@ private struct ProviderModuleView: View {
     }
 
     @ViewBuilder private var livingContent: some View {
-        if let provider = try? factory.dryerProvider() { DryerView(provider: provider, registrar: factory.liveActivityRegistrar()) } else { authenticationFallback }
+        if let dryer = appModel.dryerViewModel() { DryerView(model: dryer) } else { authenticationFallback }
     }
 
     @ViewBuilder private var autoContent: some View {

@@ -9,6 +9,18 @@ test("browser and native clients ship the same mechanical unlock sound", () => {
   assert.deepEqual(browser, native);
   assert.equal(browser.toString("ascii", 0, 4), "RIFF");
   assert.equal(browser.toString("ascii", 8, 12), "WAVE");
+  let pcm: Buffer | undefined;
+  for (let offset = 12; offset + 8 <= browser.length;) {
+    const size = browser.readUInt32LE(offset + 4);
+    if (browser.toString("ascii", offset, offset + 4) === "data") { pcm = browser.subarray(offset + 8, offset + 8 + size); break; }
+    offset += 8 + size + size % 2;
+  }
+  assert.ok(pcm, "The file must contain PCM samples");
+  let peak = 0; let energy = 0;
+  for (let offset = 0; offset + 1 < pcm.length; offset += 2) {
+    const sample = pcm.readInt16LE(offset); peak = Math.max(peak, Math.abs(sample)); energy += sample * sample;
+  }
+  assert.ok(peak > 6000 && Math.sqrt(energy / (pcm.length / 2)) > 300, "The latch must be audible, not a valid but silent WAV");
 });
 
 test("opening feedback stays silent until success and releases audio after the latch ends", async () => {

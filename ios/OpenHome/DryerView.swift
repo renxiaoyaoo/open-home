@@ -16,7 +16,6 @@ final class DryerViewModel {
     var message: String?
     private let provider: any DryerProvider
     private let liveStatus: LiveStatusManager
-    private var activityID: String?
     private var refreshInFlight = false
 
     var refreshInterval: Duration {
@@ -54,9 +53,14 @@ final class DryerViewModel {
             let value = try await provider.snapshot()
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.living) else { discardDisplayedContent(); return }
             if value.programID != snapshot?.programID { programPresentation = nil }
-            snapshot = value; parameterValues = value.parameters; message = nil; await updateLiveStatus(value)
-            if programs.isEmpty { programs = (try? await provider.programs()) ?? [] }
-            guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.living) else { discardDisplayedContent(); return }
+            snapshot = value; parameterValues = value.parameters; message = nil
+            await updateLiveStatus(value)
+            if programs.isEmpty {
+                let available = (try? await provider.programs()) ?? []
+                guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.living) else { discardDisplayedContent(); return }
+                programs = available
+                if let latest = snapshot { await updateLiveStatus(latest) }
+            }
         } catch is CancellationError { return }
         catch let error as URLError where error.code == .cancelled { return }
         catch let error as APIError {
@@ -119,21 +123,30 @@ final class DryerViewModel {
     }
     private func updateLiveStatus(_ value: DryerSnapshot) async {
         let active = value.state == .running || value.state == .scheduled || value.state == .paused
-        let state = OpenHomeStatusAttributes.ContentState(title: value.name, state: value.state.label, detail: value.programName, progress: nil, expectedEnd: value.expectedFinish)
-        if active, let activityID, await liveStatus.update(activityID: activityID, state: state) { return }
-        else if active { activityID = try? await liveStatus.start(attributes: .init(provider: .living, resourceID: value.deviceID, resourceName: value.name), state: state) }
-        else if let activityID { await liveStatus.end(activityID: activityID, state: state); self.activityID = nil }
+        let remaining = value.remainingMinutes.map { max(0, $0) }
+        let total = max(remaining ?? 0, selectedProgram.map { duration(for: $0) } ?? 0)
+        let progress = remaining.flatMap { total > 0 ? min(max(1 - Double($0) / Double(total), 0), 1) : nil }
+        let end = value.state == .running ? value.expectedFinish : nil
+        let start = end.map { $0.addingTimeInterval(TimeInterval(-total * 60)) }
+        let state = OpenHomeStatusAttributes.ContentState(title: value.name, state: value.state.label, detail: value.programName, progress: progress, expectedEnd: end, startedAt: start)
+        if active {
+            _ = try? await liveStatus.start(attributes: .init(provider: .living, resourceID: value.deviceID, resourceName: value.name), state: state)
+        } else {
+            await liveStatus.end(provider: .living, resourceID: value.deviceID, state: state)
+        }
+    }
+    func endLiveActivity() async {
+        await liveStatus.end(provider: .living, state: .init(title: "干衣机", state: "已结束", detail: nil, progress: nil, expectedEnd: nil))
     }
 }
 
 struct DryerView: View {
     @Environment(AppModel.self) private var appModel
     @State private var model: DryerViewModel
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirmsPowerOff = false
     @State private var configuringProgram: DryerProgram?
-    init(provider: any DryerProvider, registrar: (any LiveActivityRegistrar)? = nil) { _model = State(initialValue: DryerViewModel(provider: provider, registrar: registrar)) }
+    init(model: DryerViewModel) { _model = State(initialValue: model) }
 
     var body: some View {
         Group {
@@ -148,7 +161,6 @@ struct DryerView: View {
                                     .font(.title2.weight(.medium)).monospacedDigit()
                             }
                             infoRow("程序", value.programName ?? "未选择程序")
-                            infoRow("更新时间", "未知")
                         }
                         HStack(spacing: 12) {
                             Button { if value.state == .off { Task { await model.togglePower() } } else { confirmsPowerOff = true } } label: {
@@ -191,15 +203,6 @@ struct DryerView: View {
             else { OpenHomeUnavailable(title: "暂无干衣机", systemImage: "washer", description: model.message, actionTitle: "重试") { Task { await model.refresh() } } }
         }
         .onChange(of: appModel.sessionRevision) { _, _ in model.discardDisplayedContent() }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
-            await model.refresh(showLoading: model.snapshot == nil)
-            while !Task.isCancelled {
-                try? await Task.sleep(for: model.refreshInterval)
-                guard !Task.isCancelled else { return }
-                await model.refresh(showLoading: false)
-            }
-        }
         .refreshable { await model.refresh() }
         .confirmationDialog("关机？", isPresented: $confirmsPowerOff, titleVisibility: .visible) {
             Button("确认关机", role: .destructive) { Task { await model.togglePower() } }; Button("取消", role: .cancel) {}

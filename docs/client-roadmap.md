@@ -292,3 +292,10 @@ semantic panels and spacing; settings retain native forms. Shared semantic notic
 reduced-motion
 settings suppress the dryer clock blink and visitor spinner animation. Native
 navigation, sheets, disclosure and steppers provide standard interaction.
+
+Dryer Live Activity synchronization now runs at the app foreground level rather
+than depending on visiting the dryer page. It recovers existing activities and
+immediately dismisses completed ones, with compact estimated finish/progress.
+Free cannot observe external changes while closed; Full push-to-start remains
+outstanding and requires paid capability validation. The dryer's unavailable
+update timestamp is omitted on both clients.

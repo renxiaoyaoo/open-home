@@ -9,6 +9,10 @@ final class GateFlowTests: XCTestCase {
             throw XCTSkip("Set OPENHOME_UI_FIXTURE_URL to an isolated loopback API fixture")
         }
         continueAfterFailure = false
+        var resetDryer = URLRequest(url: base.appending(path: "fixture/dryer-state").appending(queryItems: [.init(name: "state", value: "2")]))
+        resetDryer.httpMethod = "POST"
+        let (_, resetResponse) = try await URLSession.shared.data(for: resetDryer)
+        XCTAssertEqual((resetResponse as? HTTPURLResponse)?.statusCode, 200)
         var request = URLRequest(url: base.appending(path: "client/activation-codes"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -38,6 +42,14 @@ final class GateFlowTests: XCTestCase {
         struct Status: Decodable { struct Value: Decodable { let active: Bool }; let data: Value }
         let (statusData, _) = try await URLSession.shared.data(from: base.appending(path: "client/activation-codes").appending(queryItems: [URLQueryItem(name: "id", value: activation.data.activationID)]))
         guard try JSONDecoder().decode(Status.self, from: statusData).data.active == false else { XCTFail("Local fixture activation must be consumed before any opening test"); return }
+        // The activity must start from an external running state, before the dryer tab is visited.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        showNotifications(in: app)
+        XCTAssertTrue(springboard.staticTexts["烘干中"].waitForExistence(timeout: 10))
+        XCTAssertTrue(springboard.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "预计")).firstMatch.exists)
+        if springboard.buttons["允许"].exists { springboard.buttons["允许"].tap() }
+        capture(springboard, "Dryer activity before visiting module")
+        XCUIDevice.shared.press(.home); app.activate()
         openDoor.tap()
         guard app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "已开门")).firstMatch.waitForExistence(timeout: 10) else { XCTFail("Confirmed result must be visible"); return }
         capture(app, "Confirmed opening feedback")
@@ -124,6 +136,36 @@ final class GateFlowTests: XCTestCase {
         }
         app.tabBars.buttons["门禁"].tap()
         XCTAssertTrue(app.buttons["打开小区东门"].waitForExistence(timeout: 5))
+        struct FixtureDevices: Decodable { struct Device: Decodable { let id: String; let createdAt: Double }; let data: [Device] }
+        let (devicesData, _) = try await URLSession.shared.data(from: base.appending(path: "client/devices"))
+        let currentDevice = try XCTUnwrap(JSONDecoder().decode(FixtureDevices.self, from: devicesData).data.max(by: { $0.createdAt < $1.createdAt }))
+        app.buttons["连接管理"].tap()
+        let identity = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "#" + currentDevice.id.suffix(4).uppercased())).firstMatch
+        guard identity.waitForExistence(timeout: 5) else { capture(app, "Missing device identity"); print(app.debugDescription); XCTFail("Device identity must be visible in the connection popover"); throw ControlError.unavailable }
+
+        capture(app, "Connection menu compact device identity")
+        app.buttons["管理模块"].tap()
+        guard app.navigationBars["模块"].waitForExistence(timeout: 5) else { capture(app, "Module sheet presentation failure"); XCTFail("Module management must present after the connection popover closes"); throw ControlError.unavailable }
+        capture(app, "Shared module management")
+        try finishSheet(in: app)
+        var finish = URLRequest(url: base.appending(path: "fixture/dryer-state").appending(queryItems: [.init(name: "state", value: "6")]))
+        finish.httpMethod = "POST"
+        let (finishData, _) = try await URLSession.shared.data(for: finish)
+        struct DryerControl: Decodable { struct Value: Decodable { let reads: Int }; let data: Value }
+        let previousReads = try JSONDecoder().decode(DryerControl.self, from: finishData).data.reads
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.buttons["打开小区东门"].waitForExistence(timeout: 15))
+        var readBack = false
+        for _ in 0..<20 {
+            let (data, _) = try await URLSession.shared.data(from: base.appending(path: "fixture/dryer-state"))
+            if try JSONDecoder().decode(DryerControl.self, from: data).data.reads > previousReads { readBack = true; break }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        XCTAssertTrue(readBack, "Foreground monitoring must read the dryer before its tab opens")
+        showNotifications(in: app)
+        XCTAssertFalse(springboard.staticTexts["烘干中"].exists, "A completed activity must be removed after app restart")
+        capture(springboard, "Finished dryer activity removed")
+        XCUIDevice.shared.press(.home); app.activate()
         app.buttons["账号管理"].tap()
         XCTAssertTrue(app.navigationBars["账号管理"].waitForExistence(timeout: 5))
         app.buttons["添加账号"].tap()
@@ -132,6 +174,11 @@ final class GateFlowTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(app.buttons["登录"].frame.height, 44)
         capture(app, "Account entry controls")
         try finishSheet(in: app)
+    }
+
+    @MainActor private func showNotifications(in app: XCUIApplication) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.01))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.85)))
     }
 
     private enum ControlError: Error { case unavailable }
