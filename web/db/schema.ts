@@ -59,6 +59,7 @@ export const guestGrants = sqliteTable("guest_grants", {
   id: text("id").primaryKey(),
   tokenHash: text("token_hash").notNull().unique(),
   encryptedDoors: text("encrypted_doors").notNull(),
+  encryptedToken: text("encrypted_token"),
   createdAt: integer("created_at").notNull(),
   expiresAt: integer("expires_at").notNull(),
   revokedAt: integer("revoked_at"),

@@ -18,8 +18,11 @@ struct RootView: View {
                 NavigationStack { ConnectionSetupView() }
             } else if model.enabledModules.isEmpty {
                 NavigationStack {
-                    List {
+                    ContentUnavailableView {
+                        Label("尚未添加模块", systemImage: "square.grid.2x2")
+                    } actions: {
                         Button("添加模块", systemImage: "plus") { showingModules = true }
+                            .buttonStyle(.borderedProminent).controlSize(.large)
                     }
                     .navigationTitle("OpenHome")
                     .toolbar { moduleToolbar }
@@ -156,7 +159,7 @@ private struct ModuleManagementView: View {
                         }
                     }
                 }
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(.red) } }
+                if let errorMessage { Section { OpenHomeNotice(message: errorMessage, kind: .error) }.listRowInsets(EdgeInsets()) }
             }
             .navigationTitle("模块")
             .navigationBarTitleDisplayMode(.inline)
@@ -237,7 +240,7 @@ private struct ConnectionSetupView: View {
                     Button("继续") { do { model.connection = try ConnectionStore().saveDirect(providers: directProviders) } catch { errorMessage = error.localizedDescription } }
                         .buttonStyle(.borderedProminent).frame(maxWidth: .infinity).disabled(directProviders.isEmpty)
                 }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(.red) } }
+                if let errorMessage { Section { OpenHomeNotice(message: errorMessage, kind: .error) }.listRowInsets(EdgeInsets()) }
             }
         }
         .formStyle(.grouped)
@@ -445,6 +448,17 @@ private struct ModuleUnavailableView: View {
     let message: String
     var body: some View {
         ContentUnavailableView(message, systemImage: module.symbol)
+    }
+}
+
+struct OpenHomePanel<Content: View>: View {
+    let content: Content
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) { content }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
     }
 }
 

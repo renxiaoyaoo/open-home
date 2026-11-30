@@ -87,78 +87,59 @@ struct LockView: View {
     var body: some View {
         Group {
             if let detail = model.detail {
-                List {
-                    Section {
-                        infoRow("Wi-Fi", detail.wifiName ?? "未知")
-                        infoRow("信号", signalQuality(detail.wifiSignal), tone: statusTone(signalQuality(detail.wifiSignal)))
-                        batteryRow("门锁电量", detail.battery)
-                        batteryRow("猫眼电量", detail.cameraBattery)
-                        infoRow("更新时间", detail.batteryUpdatedAt.map { displayTime($0) } ?? "未知")
-                    } header: {
-                        HStack(alignment: .firstTextBaseline) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        HStack {
                             OpenHomeResourceTitle(title: detail.name ?? model.devices.first(where: { $0.id == model.selectedDeviceID })?.name ?? "智能门锁")
                             Spacer()
                             if model.devices.count > 1 {
                                 Menu { ForEach(model.devices) { device in Button(device.name) { Task { await model.select(device.id) } } } } label: { Image(systemName: "chevron.up.chevron.down") }
                                     .accessibilityLabel("选择门锁")
-                                    .textCase(nil)
                             }
                         }
-                    }
-                    if let value = model.temporaryPassword {
-                        Section {
-                            HStack(spacing: 12) {
-                                Text("临时密码")
-                                Spacer(minLength: 12)
-                                Text(value.password).font(.system(size: 28, weight: .semibold, design: .monospaced)).foregroundStyle(.primary)
-                                Button { model.copy(value.password) } label: {
-                                    Image(systemName: "doc.on.doc").font(.title2.weight(.semibold))
+                        OpenHomePanel {
+                            infoRow("Wi-Fi", detail.wifiName ?? "未知")
+                            infoRow("信号", signalQuality(detail.wifiSignal), tone: statusTone(signalQuality(detail.wifiSignal)))
+                            batteryRow("门锁电量", detail.battery)
+                            batteryRow("猫眼电量", detail.cameraBattery)
+                            infoRow("更新时间", detail.batteryUpdatedAt.map { displayTime($0) } ?? "未知")
+                        }
+                        if let value = model.temporaryPassword {
+                            OpenHomePanel {
+                                LabeledContent("临时密码") { Text(value.password).font(.title2.monospaced().weight(.semibold)) }
+                                TimelineView(.periodic(from: .now, by: 1)) { context in
+                                    let remaining = max(0, Int(value.expiresAt.timeIntervalSince(context.date)))
+                                    infoRow("剩余有效时间", String(format: "%02d:%02d", remaining / 60, remaining % 60))
                                 }
-                                .buttonStyle(.borderless)
-                                .accessibilityLabel("复制密码")
-                            }
-                            TimelineView(.periodic(from: .now, by: 1)) { context in
-                                let remaining = max(0, Int(value.expiresAt.timeIntervalSince(context.date)))
-                                infoRow("剩余", String(format: "%02d:%02d", remaining / 60, remaining % 60))
+                                Button("复制密码", systemImage: "doc.on.doc") { model.copy(value.password) }.buttonStyle(.bordered)
                             }
                         }
-                    }
-                    Section {
                         Button { Task { await model.createPassword() } } label: {
-                            Group {
-                                if model.temporaryPassword == nil { Label("查看密码", systemImage: "key") }
-                                else { Text("重新生成") }
-                            }
-                            .frame(maxWidth: .infinity)
+                            Label(model.temporaryPassword == nil ? "查看密码" : "重新生成密码", systemImage: "key").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .disabled(model.isCreatingPassword)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                    }
-                    Section {
+                        .buttonStyle(.borderedProminent).controlSize(.large).disabled(model.isCreatingPassword)
                         Picker("内容", selection: $page) { ForEach(Page.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
                         if page == .security {
                             Picker("记录", selection: $recordKind) { ForEach(LockViewModel.RecordKind.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
                             let records = model.records(recordKind)
-                            if records.isEmpty { Text("暂无记录").foregroundStyle(.secondary) }
-                            ForEach(records) { event in eventRow(event) }
-                            if model.cursors[recordKind] != nil { ProgressView().frame(maxWidth: .infinity).task(id: "\(recordKind.id)|\(model.cursors[recordKind] ?? "")") { await model.loadMore(recordKind) } }
+                            if records.isEmpty { Text("暂无记录").foregroundStyle(.secondary).padding(.vertical, 24).frame(maxWidth: .infinity) }
+                            LazyVStack(alignment: .leading, spacing: 12) {
+                                ForEach(records) { event in eventRow(event); Divider() }
+                                if model.cursors[recordKind] != nil { ProgressView().frame(maxWidth: .infinity).task(id: "\(recordKind.id)|\(model.cursors[recordKind] ?? "")") { await model.loadMore(recordKind) } }
+                            }
                         } else {
-                            if model.captures.isEmpty { Text("暂无抓拍").foregroundStyle(.secondary) }
+                            if model.captures.isEmpty { Text("暂无抓拍").foregroundStyle(.secondary).padding(.vertical, 24).frame(maxWidth: .infinity) }
                             else { captureGrid }
                             if model.captureCursor != nil { ProgressView().frame(maxWidth: .infinity).task(id: model.captureCursor) { await model.loadMoreCaptures() } }
                         }
-                    }
-                    if let message = model.message, !Self.isCancellation(message) { Section { OpenHomeNotice(message: message, kind: .error) }.listRowInsets(EdgeInsets()) }
+                        if let message = model.message, !Self.isCancellation(message) { OpenHomeNotice(message: message, kind: .error) }
+                    }.padding(16)
                 }
-                .listStyle(.insetGrouped)
+                .background(Color(uiColor: .systemGroupedBackground))
             } else if model.isLoading { ProgressView("正在读取门锁").frame(maxWidth: .infinity, maxHeight: .infinity) }
             else { OpenHomeUnavailable(title: "还没有门锁内容", systemImage: "lock.shield", description: model.message, actionTitle: "重试") { Task { await model.load() } } }
         }
-        .overlay(alignment: .bottom) { if let notice = model.notice { Text(notice).font(.footnote.weight(.medium)).foregroundStyle(Color.green).padding(.horizontal, 14).padding(.vertical, 10).background(.ultraThinMaterial, in: Capsule()).padding(.bottom, 16) } }
+        .safeAreaInset(edge: .bottom) { if let notice = model.notice { OpenHomeNotice(message: notice, kind: .success).padding(16) } }
         .onChange(of: appModel.sessionRevision) { _, _ in model.discardDisplayedContent() }
         .task { await model.load() }.refreshable { await model.load() }.sheet(item: $viewer) { MediaViewer(item: $0) }
     }

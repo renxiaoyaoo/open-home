@@ -141,35 +141,31 @@ struct GateView: View {
                 OpenHomeUnavailable(title: "还没有门禁", systemImage: "door.left.hand.closed", description: model.message, actionTitle: "重试") { Task { await model.load() } }
             }
             else {
-                List {
-                    ForEach(communities, id: \.name) { group in
-                        Section {
-                            if group.items.isEmpty {
-                                Text("暂无常用").foregroundStyle(.secondary)
-                            } else {
-                                ForEach(group.items) { resource in
-                                    gateButton(resource).listRowInsets(EdgeInsets())
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 24) {
+                        ForEach(communities, id: \.name) { group in
+                            VStack(alignment: .leading, spacing: 12) {
+                                HStack {
+                                    OpenHomeResourceTitle(title: group.name)
+                                    Spacer()
+                                    Button("全部") { managingCommunity = group.name }.buttonStyle(.bordered)
                                 }
-                            }
-                        } header: {
-                            HStack(alignment: .firstTextBaseline) {
-                                OpenHomeResourceTitle(title: group.name)
-                                Spacer()
-                                Button("全部") { managingCommunity = group.name }.font(.body).textCase(nil)
+                                if group.items.isEmpty { Text("暂无常用").foregroundStyle(.secondary) }
+                                ForEach(group.items) { resource in gateButton(resource) }
                             }
                         }
-                    }
+                    }.padding(16)
                 }
-                .listStyle(.insetGrouped)
+                .background(Color(uiColor: .systemGroupedBackground))
             }
         }
-        .overlay(alignment: .bottom) { if let message = model.message { OpenHomeNotice(message: message, kind: model.noticeKind, prominent: model.prominentNotice).padding(16) } }
+        .safeAreaInset(edge: .bottom) { if let message = model.message { OpenHomeNotice(message: message, kind: model.noticeKind, prominent: model.prominentNotice).padding(16) } }
         .task { await model.load() }
         .refreshable { await model.load() }
         .toolbar {
             if appModel.connection?.mode == .center, !model.resources.isEmpty {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("临时通行", systemImage: "person.badge.key") { sharingAccess = true }
+                    Button("临时门禁", systemImage: "person.badge.key") { sharingAccess = true }
                 }
             }
         }
@@ -193,52 +189,38 @@ struct GateView: View {
 
     private func gateButton(_ resource: GateResource) -> some View {
         let shown = model.passwords[resource.id]
-        let showsKey = resource.passwordSupported || shown != nil
-        return HStack(alignment: .center, spacing: 12) {
-            Button { Task { await model.open(resource) } } label: {
-              HStack(spacing: 12) {
-                if model.busyID == resource.id { ProgressView().frame(width: 32) }
-                else { Image(systemName: "door.left.hand.open")
-                    .font(.title2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 32) }
-                Text(resource.name).font(.title2.weight(.semibold)).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading)
-              }
-              .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
-              .contentShape(Rectangle())
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Button { Task { await model.open(resource) } } label: {
+                    HStack(spacing: 12) {
+                        if model.busyID == resource.id { ProgressView() }
+                        else { Image(systemName: "door.left.hand.open") }
+                        Text(resource.name).font(.headline).multilineTextAlignment(.leading)
+                        Spacer(minLength: 8)
+                        Text("开门")
+                    }.frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered).controlSize(.large)
+                .disabled(model.busyID != nil)
+                .accessibilityLabel("打开\(resource.name)")
+                if resource.passwordSupported || shown != nil {
+                    Button {
+                        if let shown { model.copy(shown) }
+                        else { Task { await model.showPassword(resource) } }
+                    } label: {
+                        Image(systemName: shown == nil ? "key" : "doc.on.doc").frame(minWidth: 24, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered).controlSize(.large)
+                    .accessibilityLabel(shown == nil ? "查看密码" : "复制密码")
+                }
             }
-            .buttonStyle(.plain)
-            .disabled(model.busyID != nil)
-            .accessibilityLabel("打开\(resource.name)")
-            if let value = shown {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(value.password).font(.system(size: 28, weight: .semibold, design: .monospaced)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.6)
-                    countdown(value.validUntil).font(.body.monospacedDigit()).foregroundStyle(.secondary)
+            if let shown {
+                OpenHomePanel {
+                    LabeledContent("门禁密码") { Text(shown.password).font(.title2.monospaced().weight(.semibold)) }
+                    LabeledContent("剩余有效时间") { countdown(shown.validUntil) }
                 }
             }
         }
-        .padding(EdgeInsets(top: 16, leading: 18, bottom: 16, trailing: showsKey ? 60 : 16))
-        .overlay(alignment: .trailing) {
-            if showsKey { keyButton(resource).padding(.trailing, 8) }
-        }
-        .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
-    }
-    private func keyButton(_ resource: GateResource) -> some View {
-        let shown = model.passwords[resource.id]
-        return Button {
-            if let value = shown { model.copy(value) }
-            else { Task { await model.showPassword(resource) } }
-        } label: {
-            ZStack {
-                Image(uiImage: GateSymbols.key).renderingMode(.template).opacity(shown == nil ? 1 : 0)
-                Image(uiImage: GateSymbols.copy).renderingMode(.template).opacity(shown == nil ? 0 : 1)
-            }
-            .foregroundStyle(.primary)
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(SteadyButtonStyle())
-        .accessibilityLabel(shown == nil ? "查看密码" : "复制密码")
     }
     private func countdown(_ date: Date) -> some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -309,7 +291,7 @@ private struct GateManagementView: View {
                 }
             } label: {
                 Image(systemName: resource.selected ? "star.fill" : "star")
-                    .font(.title3).foregroundStyle(resource.selected ? Color.openHomeGate : .secondary)
+                    .font(.title3).foregroundStyle(resource.selected ? Color.accentColor : .secondary)
                     .frame(width: 44, height: 44)
             }
             .buttonStyle(.borderless)
@@ -319,15 +301,6 @@ private struct GateManagementView: View {
     }
 }
 
-private enum GateSymbols {
-    static let key = UIImage(systemName: "key", withConfiguration: UIImage.SymbolConfiguration(pointSize: 28, weight: .regular)) ?? UIImage()
-    static let copy = UIImage(systemName: "doc.on.doc", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)) ?? UIImage()
-}
-
-private struct SteadyButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.label }
-}
-
 private extension GateResource {
     var communityTitle: String {
         let value = communityName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -335,44 +308,100 @@ private extension GateResource {
     }
 }
 
-private extension Color { static let openHomeGate = Color(red: 0.604, green: 0.353, blue: 0.271) }
+private struct GuestDoorSelection {
+    var entrance = false
+    var maxUses = 2
+}
 
-private struct GuestAccessManagementView: View {
+private struct GuestGrantDetails: View {
+    let grant: GuestGrant
+    var body: some View {
+        LabeledContent("有效至", value: openHomeTimeText(grant.expiry)).font(.subheadline)
+        ForEach(grant.doors) { door in
+            HStack(alignment: .firstTextBaseline) {
+                Text(door.name + (door.entrance ? " · 一起开" : ""))
+                Spacer(minLength: 12)
+                Text("剩余 \(door.remaining) / \(door.maxUses) 次").foregroundStyle(.secondary)
+            }.font(.subheadline)
+        }
+    }
+}
+
+private struct GuestLinkResultView: View {
+    let grant: GuestGrant
+    @State private var copied = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Label("链接已生成", systemImage: "checkmark.circle.fill")
+                .font(.title2.weight(.semibold)).foregroundStyle(.green)
+            OpenHomePanel { GuestGrantDetails(grant: grant) }
+            if let url = grant.shareURL {
+                Button {
+                    UIPasteboard.general.string = url.absoluteString
+                    copied = true
+                } label: {
+                    Label(copied ? "链接已复制" : "复制链接", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+                .accessibilityIdentifier("guest-result-copy")
+                .accessibilityLabel(copied ? "链接已复制" : "复制链接")
+            }
+        }
+    }
+}
+
+private struct GuestGrantEditor: View {
     let doors: [GateResource]
     let client: APIClient
     @Environment(\.dismiss) private var dismiss
-    @State private var selection: [String: Bool] = [:]
-    @State private var grants: [GuestGrant] = []
-    @State private var shareURL: URL?
-    @State private var audit: [String: [GuestAuditEvent]] = [:]
-    @State private var busy = false
-    @State private var message: String?
-    @State private var revoking: GuestGrant?
+    @State private var selection: [String: GuestDoorSelection] = [:]
     @State private var durationMinutes = 90.0
-
+    @State private var created: GuestGrant?
+    @State private var busy = false
+    @State private var error: String?
     var body: some View {
-        NavigationStack {
-            ScrollViewReader { proxy in
-            List {
-                Section {
-                    ForEach(doors) { door in
-                        Toggle(isOn: Binding(get: { selection[door.id] != nil }, set: { selected in
-                            if selected { selection[door.id] = false } else { selection.removeValue(forKey: door.id) }
-                        })) {
-                            VStack(alignment: .leading) {
-                                Text(door.name)
-                                if let community = door.communityName { Text(community).font(.caption).foregroundStyle(.secondary) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if let created { GuestLinkResultView(grant: created) }
+                else {
+                    Text("选择门禁").font(.headline)
+                    OpenHomePanel {
+                        ForEach(Array(doors.enumerated()), id: \.element.id) { index, door in
+                            Button {
+                                if selection[door.id] == nil { selection[door.id] = GuestDoorSelection() }
+                                else { selection.removeValue(forKey: door.id) }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: selection[door.id] == nil ? "circle" : "checkmark.circle.fill")
+                                        .foregroundStyle(selection[door.id] == nil ? Color.secondary : Color.accentColor)
+                                        .font(.title2)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(door.name).foregroundStyle(.primary)
+                                        if let community = door.communityName { Text(community).font(.caption).foregroundStyle(.secondary) }
+                                    }
+                                    Spacer(minLength: 0)
+                                }.frame(minHeight: 44).contentShape(Rectangle())
                             }
-                        }
-                        .accessibilityIdentifier("guest-door-\(door.id)")
-                        if selection[door.id] != nil {
-                            Toggle("加入聚合大门", isOn: Binding(get: { selection[door.id] == true }, set: { selection[door.id] = $0 }))
-                                .font(.subheadline)
-                                .accessibilityLabel("\(door.name)，加入聚合大门")
-                                .accessibilityIdentifier("guest-entrance-\(door.id)")
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("选择\(door.name)")
+                            .accessibilityValue(selection[door.id] == nil ? "未选择" : "已选择")
+                            .accessibilityIdentifier("guest-door-\(door.id)")
+                            if selection[door.id] != nil {
+                                Stepper("可开 \(selection[door.id]!.maxUses) 次", value: Binding(get: { selection[door.id]?.maxUses ?? 2 }, set: { selection[door.id]?.maxUses = $0 }), in: 1...5)
+                                    .accessibilityLabel("\(door.name)可开次数")
+                                    .accessibilityIdentifier("guest-uses-\(door.id)")
+                                if door.canAggregate {
+                                    Toggle("加入大门一起开", isOn: Binding(get: { selection[door.id]?.entrance == true }, set: { selection[door.id]?.entrance = $0 }))
+                                        .font(.subheadline)
+                                        .accessibilityLabel("\(door.name)，加入大门一起开")
+                                        .accessibilityIdentifier("guest-entrance-\(door.id)")
+                                }
+                            }
+                            if index < doors.count - 1 { Divider() }
                         }
                     }
-                    VStack(alignment: .leading, spacing: 8) {
+                    OpenHomePanel {
                         LabeledContent("有效期", value: "\(durationMinutes / 60) 小时")
                         Slider(value: $durationMinutes, in: 60...180, step: 30) {
                             Text("有效期")
@@ -380,67 +409,143 @@ private struct GuestAccessManagementView: View {
                         .accessibilityValue("\(durationMinutes / 60) 小时")
                         .accessibilityIdentifier("guest-duration")
                     }
-                    Button("生成通行链接") { Task { await perform { try await create() } } }
-                        .disabled(selection.isEmpty || busy)
-                } header: { Text("新建通行") } footer: { Text("每扇门两次，可随时撤销。") }
-                .disabled(busy)
-                if let shareURL {
-                    Section {
-                        ShareLink("分享通行链接", item: shareURL)
-                        Button("复制链接") { UIPasteboard.general.string = shareURL.absoluteString; message = "链接已复制" }
-                    } footer: { Text("持有链接的人可在有效期内使用。") }.id("guest-share")
                 }
-                if let message { Section { Text(message).foregroundStyle(.secondary) } }
-                if busy { Section { ProgressView().frame(maxWidth: .infinity) } }
-                Section("通行记录") {
-                    if grants.isEmpty { Text("暂无通行记录").foregroundStyle(.secondary) }
+                if let error { OpenHomeNotice(message: error, kind: .error) }
+            }.padding(16)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .safeAreaInset(edge: .bottom) {
+            if created == nil {
+                Button { Task { await create() } } label: {
+                    HStack { if busy { ProgressView() }; Text("生成链接") }.frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+                .disabled(selection.isEmpty || busy)
+                .accessibilityIdentifier("guest-create").accessibilityLabel("生成链接")
+                .padding(16).background(.bar)
+            }
+        }
+        .navigationTitle(created == nil ? "新建临时门禁" : "临时门禁")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { if created != nil { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.disabled(busy) } } }
+        .navigationBarBackButtonHidden(busy || created != nil)
+        .interactiveDismissDisabled(busy)
+        .disabled(busy)
+    }
+    @MainActor private func create() async {
+        guard !busy, !selection.isEmpty else { return }
+        busy = true; error = nil; defer { busy = false }
+        struct Choice: Encodable, Sendable { let id: String; let entrance: Bool; let maxUses: Int }
+        struct Body: Encodable, Sendable { let doors: [Choice]; let durationMinutes: Int }
+        do {
+            let response: Envelope<GuestGrant> = try await client.send("guest-grants", method: "POST", body: Body(doors: doors.filter { selection[$0.id] != nil }.map { Choice(id: $0.id, entrance: selection[$0.id]!.entrance, maxUses: selection[$0.id]!.maxUses) }, durationMinutes: Int(durationMinutes)))
+            created = response.data
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+private struct GuestAccessManagementView: View {
+    let doors: [GateResource]
+    let client: APIClient
+    @Environment(\.dismiss) private var dismiss
+    @State private var grants: [GuestGrant] = []
+    @State private var creating = false
+    @State private var created: GuestGrant?
+    @State private var audit: [String: [GuestAuditEvent]] = [:]
+    @State private var copiedID: String?
+    @State private var expanded: Set<String> = []
+    @State private var busy = false
+    @State private var message: String?
+    @State private var revoking: GuestGrant?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    Button { creating = true } label: { Label("新建临时门禁", systemImage: "plus").frame(maxWidth: .infinity) }
+                        .buttonStyle(.borderedProminent).controlSize(.large)
+                        .disabled(busy)
+                    if let message { OpenHomeNotice(message: message, kind: .error) }
+                    if busy && grants.isEmpty { ProgressView().frame(maxWidth: .infinity) }
+                    if grants.isEmpty, !busy { Text("暂无临时门禁").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 24) }
                     ForEach(grants) { grant in
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack { Text(grant.stateLabel).font(.headline); Spacer(); Text(Date(timeIntervalSince1970: grant.createdAt / 1000), style: .time).foregroundStyle(.secondary) }
-                            ForEach(grant.doors) { door in
-                                LabeledContent(door.name + (door.entrance ? " · 大门" : "")) {
-                                    Text("剩余 \(door.remaining) 次" + (door.uncertain ? " · 待确认" : "")).foregroundStyle(.secondary)
+                        OpenHomePanel {
+                            HStack(alignment: .top) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(grant.stateLabel).font(.headline).foregroundStyle(grant.state == "active" && grant.expiry > .now ? Color.green : Color.secondary)
+                                    Text(openHomeTimeText(Date(timeIntervalSince1970: grant.createdAt / 1000)) + " 创建").font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if grant.state == "active", grant.expiry > .now {
+                                    Menu("更多", systemImage: "ellipsis") { Button("设为失效", role: .destructive) { revoking = grant } }
+                                        .labelStyle(.iconOnly).buttonStyle(.bordered).controlSize(.large)
+                                        .accessibilityLabel("临时门禁更多操作").accessibilityIdentifier("guest-more-\(grant.id)").disabled(busy)
                                 }
                             }
-                            LabeledContent("有效期", value: "\(Double(grant.durationMinutes) / 60) 小时")
-                            LabeledContent("到期", value: openHomeTimeText(grant.expiry)).foregroundStyle(.secondary)
-                            Button("再次生成") { Task { await perform { try await create(templateGrantID: grant.id) } } }
-                                .buttonStyle(.borderless).disabled(busy)
-                                .accessibilityIdentifier("guest-regenerate-\(grant.id)")
-                            HStack {
-                                Button("审计日志") { Task { await perform { let response: Envelope<[GuestAuditEvent]> = try await client.get("guest-grants/\(grant.id)/audit"); audit[grant.id] = response.data } } }
-                                Spacer()
-                                if grant.state == "active", grant.expiry > .now { Button("立即失效", role: .destructive) { revoking = grant } }
+                            GuestGrantDetails(grant: grant)
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 10) { recordActions(grant) }.fixedSize(horizontal: true, vertical: false)
+                                VStack(alignment: .leading, spacing: 10) { recordActions(grant) }
                             }
-                            .buttonStyle(.borderless).disabled(busy)
-                            if let events = audit[grant.id] {
-                                ForEach(Array(events.enumerated()), id: \.offset) { _, event in
-                                    VStack(alignment: .leading, spacing: 2) {
+                            .buttonStyle(.bordered).controlSize(.large).disabled(busy)
+                            Divider()
+                            DisclosureGroup(isExpanded: Binding(get: { expanded.contains(grant.id) }, set: { open in
+                                if open {
+                                    expanded.insert(grant.id)
+                                    Task { await perform { let response: Envelope<[GuestAuditEvent]> = try await client.get("guest-grants/\(grant.id)/audit"); try await load(); audit[grant.id] = response.data } }
+                                } else { expanded.remove(grant.id) }
+                            })) {
+                                ForEach(Array((audit[grant.id] ?? []).enumerated()), id: \.offset) { _, event in
+                                    VStack(alignment: .leading, spacing: 3) {
                                         Text(event.label)
                                         Text(openHomeTimeText(Date(timeIntervalSince1970: event.at / 1000))).font(.caption).foregroundStyle(.secondary)
-                                    }
+                                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
                                 }
-                            }
-                        }.padding(.vertical, 6)
+                            } label: { Text("操作记录").frame(minHeight: 44) }
+                            .font(.subheadline).tint(.secondary).accessibilityIdentifier("guest-audit-\(grant.id)")
+                        }
+                        .accessibilityElement(children: .contain)
                     }
+                }.padding(16)
+            }
+            .background(Color(uiColor: .systemGroupedBackground))
+            .navigationTitle("临时门禁").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if !creating && created == nil {
+                    ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.disabled(busy) }
+                    if busy { ToolbarItem(placement: .topBarLeading) { ProgressView() } }
                 }
             }
-            .onChange(of: shareURL) { _, value in if value != nil { proxy.scrollTo("guest-share", anchor: .top) } }
-            }
-            .navigationTitle("配送临时通行")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.disabled(busy) } }
             .interactiveDismissDisabled(busy)
             .task { await perform { try await load() } }
             .refreshable { await perform { try await load() } }
-            .confirmationDialog("撤销此通行？", isPresented: Binding(get: { revoking != nil }, set: { if !$0 { revoking = nil } }), titleVisibility: .visible) {
-                Button("立即失效", role: .destructive) {
+            .navigationDestination(isPresented: $creating) { GuestGrantEditor(doors: doors, client: client) }
+            .onChange(of: creating) { _, value in if !value { Task { await perform { try await load() } } } }
+            .navigationDestination(isPresented: Binding(get: { created != nil }, set: { if !$0 { created = nil } })) {
+                if let grant = created {
+                    ScrollView { GuestLinkResultView(grant: grant).padding(16) }
+                        .background(Color(uiColor: .systemGroupedBackground))
+                        .navigationTitle("临时门禁").navigationBarTitleDisplayMode(.inline)
+                        .navigationBarBackButtonHidden(true)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { created = nil } } }
+                }
+            }
+            .confirmationDialog("使此链接立即失效？", isPresented: Binding(get: { revoking != nil }, set: { if !$0 { revoking = nil } }), titleVisibility: .visible) {
+                Button("确认失效", role: .destructive) {
                     guard let grant = revoking else { return }
-                    Task { await perform { let _: Envelope<GuestGrant> = try await client.request("guest-grants/\(grant.id)", method: "DELETE"); try await load(); revoking = nil } }
+                    Task { await perform { let _: Envelope<GuestGrant> = try await client.request("guest-grants/\(grant.id)", method: "DELETE"); try await load(); if expanded.contains(grant.id) { let events: Envelope<[GuestAuditEvent]> = try await client.get("guest-grants/\(grant.id)/audit"); audit[grant.id] = events.data }; revoking = nil } }
                 }
                 Button("取消", role: .cancel) { revoking = nil }
             }
         }
+    }
+    @ViewBuilder private func recordActions(_ grant: GuestGrant) -> some View {
+        if grant.canCopy, grant.expiry > .now {
+            Button(copiedID == grant.id ? "已复制" : "复制链接", systemImage: "doc.on.doc") { Task { await copy(grant) } }
+                .accessibilityIdentifier("guest-copy-\(grant.id)")
+        }
+        Button("再次生成链接") { Task { await regenerate(grant) } }
+            .accessibilityIdentifier("guest-regenerate-\(grant.id)")
     }
     @MainActor private func perform(_ action: () async throws -> Void) async {
         guard !busy else { return }
@@ -451,10 +556,20 @@ private struct GuestAccessManagementView: View {
         let response: Envelope<[GuestGrant]> = try await client.get("guest-grants")
         grants = response.data
     }
-    @MainActor private func create(templateGrantID: String? = nil) async throws {
-        struct Choice: Encodable, Sendable { let id: String; let entrance: Bool }
-        struct Body: Encodable, Sendable { let doors: [Choice]?; let durationMinutes: Int?; let templateGrantId: String? }
-        let response: Envelope<GuestGrant> = try await client.send("guest-grants", method: "POST", body: Body(doors: templateGrantID == nil ? selection.map { Choice(id: $0.key, entrance: $0.value) } : nil, durationMinutes: templateGrantID == nil ? Int(durationMinutes) : nil, templateGrantId: templateGrantID))
-        shareURL = response.data.shareURL; durationMinutes = Double(response.data.durationMinutes); selection = Dictionary(uniqueKeysWithValues: response.data.doors.map { ($0.id, $0.entrance) }); try await load()
+    @MainActor private func regenerate(_ grant: GuestGrant) async {
+        await perform {
+            struct Body: Encodable, Sendable { let templateGrantId: String }
+            let response: Envelope<GuestGrant> = try await client.send("guest-grants", method: "POST", body: Body(templateGrantId: grant.id))
+            try await load(); created = response.data
+        }
     }
+    @MainActor private func copy(_ grant: GuestGrant) async {
+        await perform {
+            struct Link: Decodable, Sendable { let shareURL: URL }
+            let response: Envelope<Link> = try await client.get("guest-grants/\(grant.id)")
+            UIPasteboard.general.string = response.data.shareURL.absoluteString
+            copiedID = grant.id
+        }
+    }
+
 }

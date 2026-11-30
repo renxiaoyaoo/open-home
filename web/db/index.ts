@@ -32,6 +32,8 @@ async function createNodeDatabase(): Promise<Database> {
   sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS client_devices_instance_hash_unique ON client_devices(instance_hash);");
   sqlite.exec("DROP INDEX IF EXISTS accounts_mobile_fingerprint; CREATE UNIQUE INDEX IF NOT EXISTS accounts_provider_mobile_fingerprint ON accounts(provider, mobile_fingerprint);");
   sqlite.exec(GUEST_SCHEMA);
+  const grantColumns = sqlite.prepare("PRAGMA table_info(guest_grants)").all() as Array<{ name: string }>;
+  if (!grantColumns.some(({ name }) => name === "encrypted_token")) sqlite.exec("ALTER TABLE guest_grants ADD COLUMN encrypted_token TEXT;");
   sqlite.exec(LEGACY_CLEANUP);
   return { prepare(sql) { const statement = sqlite.prepare(sql); let values: SqlValue[] = []; return { bind(...next) { values = next; return this; }, async first<T>() { return (statement.get(...values) as T | undefined) ?? null; }, async all<T>() { return { results: statement.all(...values) as T[] }; }, async run() { return statement.run(...values); } }; } };
 }

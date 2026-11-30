@@ -50,61 +50,73 @@ final class GateFlowTests: XCTestCase {
         capture(app, "Failed opening feedback")
         failureControl.url = base.appending(path: "fixture/open-result").appending(queryItems: [.init(name: "fail", value: "0")])
         _ = try await URLSession.shared.data(for: failureControl)
-        app.buttons["临时通行"].tap()
-        XCTAssertTrue(app.navigationBars["配送临时通行"].waitForExistence(timeout: 5))
-        struct FixtureDoors: Decodable { struct Door: Decodable { let id: String; let name: String }; let data: [Door] }
+        app.buttons["临时门禁"].tap()
+        XCTAssertTrue(app.navigationBars["临时门禁"].waitForExistence(timeout: 5))
+        app.buttons["新建临时门禁"].tap()
+        XCTAssertTrue(app.navigationBars["新建临时门禁"].waitForExistence(timeout: 5))
+        struct FixtureDoors: Decodable { struct Door: Decodable { let id: String; let name: String; let canAggregate: Bool }; let data: [Door] }
         let (doorData, _) = try await URLSession.shared.data(from: base.appending(path: "doors"))
         let fixtureDoors = try JSONDecoder().decode(FixtureDoors.self, from: doorData).data
         for name in ["小区东门", "小区西门", "一单元门"] {
-            let id = try XCTUnwrap(fixtureDoors.first(where: { $0.name == name })?.id)
-            let toggle = app.switches["guest-door-\(id)"].firstMatch
-            guard toggle.waitForExistence(timeout: 3) else { XCTFail("Door selection must be accessible"); return }
-            toggle.switches.firstMatch.tap()
-            guard app.switches["guest-entrance-\(id)"].waitForExistence(timeout: 3) else { capture(app, "Door selection failure"); XCTFail("Selected door must expose its entrance option"); return }
-        }
-        for name in ["小区东门", "小区西门"] {
-            let id = try XCTUnwrap(fixtureDoors.first(where: { $0.name == name })?.id)
-            app.switches["guest-entrance-\(id)"].switches.firstMatch.tap()
+            let door = try XCTUnwrap(fixtureDoors.first(where: { $0.name == name }))
+            let selection = app.buttons["guest-door-\(door.id)"]
+            try reveal(selection, in: app); selection.tap()
+            let stepper = app.steppers["guest-uses-\(door.id)"]
+            try reveal(stepper, in: app)
+            if name == "小区东门" { stepper.buttons.element(boundBy: 1).tap() }
+            if name == "小区西门" { stepper.buttons.element(boundBy: 0).tap() }
+            let grouping = app.switches["guest-entrance-\(door.id)"]
+            if door.canAggregate {
+                try reveal(grouping, in: app)
+                grouping.switches.firstMatch.tap()
+            } else { XCTAssertFalse(grouping.exists, "Unit doors must not offer aggregation") }
         }
         let duration = app.sliders["guest-duration"]
-        if !duration.exists { app.swipeUp() }
-        XCTAssertTrue(duration.waitForExistence(timeout: 5))
+        try reveal(duration, in: app)
         XCTAssertTrue((duration.value as? String)?.contains("1.5") == true)
-        duration.adjust(toNormalizedSliderPosition: 0.75)
-        app.buttons["生成通行链接"].tap()
-        XCTAssertTrue(app.buttons["分享通行链接"].waitForExistence(timeout: 15))
-        capture(app, "Delivery grant created")
-        struct FixtureGrant: Decodable { let id: String; let durationMinutes: Int }
+        duration.adjust(toNormalizedSliderPosition: 1)
+        guard (duration.value as? String)?.contains("3.0") == true else { capture(app, "Duration adjustment failure"); XCTFail("Slider must select 3 hours before creation"); return }
+        capture(app, "Temporary gate editor")
+        app.buttons["guest-create"].tap()
+        XCTAssertTrue(app.staticTexts["链接已生成"].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["分享链接"].exists)
+        let resultCopy = app.buttons["guest-result-copy"]
+        resultCopy.tap()
+        let resultCopied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "链接已复制"), object: resultCopy)
+        await fulfillment(of: [resultCopied], timeout: 5)
+        capture(app, "Temporary gate link result")
+        struct FixtureGrant: Decodable { struct Door: Decodable { let name: String; let maxUses: Int }; let id: String; let durationMinutes: Int; let doors: [Door] }
         struct FixtureGrants: Decodable { let data: [FixtureGrant] }
-        let (firstGrantData, _) = try await URLSession.shared.data(from: base.appending(path: "guest-grants"))
-        let firstGrant = try XCTUnwrap(JSONDecoder().decode(FixtureGrants.self, from: firstGrantData).data.first)
-        XCTAssertEqual(firstGrant.durationMinutes, 150)
-        let regenerate = app.buttons["guest-regenerate-\(firstGrant.id)"]
-        for _ in 0..<5 {
-            if regenerate.isHittable { break }
-            app.swipeUp()
-        }
-        guard regenerate.isHittable else { capture(app, "Regeneration button not visible"); XCTFail("Created grant must expose regeneration"); return }
-        regenerate.tap()
-        var newGrant: FixtureGrant?
-        for _ in 0..<20 {
-            let (data, _) = try await URLSession.shared.data(from: base.appending(path: "guest-grants"))
-            newGrant = try JSONDecoder().decode(FixtureGrants.self, from: data).data.first
-            if newGrant?.id != firstGrant.id { break }
-            try await Task.sleep(for: .milliseconds(250))
-        }
-        XCTAssertNotEqual(newGrant?.id, firstGrant.id)
-        XCTAssertEqual(newGrant?.durationMinutes, 150)
-        capture(app, "Regenerated delivery link")
-        app.swipeUp()
-        let revoke = app.buttons["立即失效"].firstMatch
-        XCTAssertTrue(revoke.waitForExistence(timeout: 5)); revoke.tap()
-        app.sheets.buttons["立即失效"].tap()
-        XCTAssertTrue(app.staticTexts["已撤销"].waitForExistence(timeout: 10))
-        app.buttons["审计日志"].firstMatch.tap()
+        let (firstData, _) = try await URLSession.shared.data(from: base.appending(path: "guest-grants"))
+        let first = try XCTUnwrap(JSONDecoder().decode(FixtureGrants.self, from: firstData).data.first)
+        XCTAssertEqual(first.durationMinutes, 180)
+        XCTAssertEqual(first.doors.first(where: { $0.name == "小区东门" })?.maxUses, 3)
+        XCTAssertEqual(first.doors.first(where: { $0.name == "小区西门" })?.maxUses, 1)
+        try finishSheet(in: app)
+        let copy = app.buttons["guest-copy-\(first.id)"]
+        try reveal(copy, in: app); copy.tap()
+        let copied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "已复制"), object: copy)
+        await fulfillment(of: [copied], timeout: 5)
+        let regenerate = app.buttons["guest-regenerate-\(first.id)"]
+        try reveal(regenerate, in: app); regenerate.tap()
+        XCTAssertTrue(app.staticTexts["链接已生成"].waitForExistence(timeout: 10))
+        let (newData, _) = try await URLSession.shared.data(from: base.appending(path: "guest-grants"))
+        let renewed = try XCTUnwrap(JSONDecoder().decode(FixtureGrants.self, from: newData).data.first)
+        XCTAssertNotEqual(renewed.id, first.id)
+        XCTAssertEqual(renewed.durationMinutes, 180)
+        XCTAssertEqual(renewed.doors.first(where: { $0.name == "小区东门" })?.maxUses, 3)
+        try finishSheet(in: app)
+        let audit = app.descendants(matching: .any).matching(identifier: "guest-audit-\(renewed.id)").firstMatch
+        try reveal(audit, in: app); audit.tap()
         XCTAssertTrue(app.staticTexts["已创建"].waitForExistence(timeout: 5))
-        capture(app, "Revoked delivery grant audit")
-        app.buttons["完成"].tap()
+        let more = app.buttons["guest-more-\(renewed.id)"]
+        try reveal(more, in: app); more.tap()
+        app.buttons["设为失效"].tap()
+        app.buttons["确认失效"].tap()
+        XCTAssertTrue(app.staticTexts["已失效"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["已设为失效"].waitForExistence(timeout: 5))
+        capture(app, "Temporary gate records and activity")
+        try finishSheet(in: app)
         for (tab, title) in [("家电", "演示干衣机"), ("门锁", "演示门锁"), ("车辆", "演示车辆")] {
             app.tabBars.buttons[tab].tap()
             guard app.staticTexts[title].waitForExistence(timeout: 15) else { capture(app, "Module fixture failure"); XCTFail("\(tab) must show its resource"); return }
@@ -112,6 +124,38 @@ final class GateFlowTests: XCTestCase {
         }
         app.tabBars.buttons["门禁"].tap()
         XCTAssertTrue(app.buttons["打开小区东门"].waitForExistence(timeout: 5))
+        app.buttons["账号管理"].tap()
+        XCTAssertTrue(app.navigationBars["账号管理"].waitForExistence(timeout: 5))
+        app.buttons["添加账号"].tap()
+        XCTAssertTrue(app.textFields["手机号"].exists)
+        XCTAssertTrue(app.buttons["登录"].exists)
+        XCTAssertGreaterThanOrEqual(app.buttons["登录"].frame.height, 44)
+        capture(app, "Account entry controls")
+        try finishSheet(in: app)
+    }
+
+    private enum ControlError: Error { case unavailable }
+    @MainActor private func reveal(_ element: XCUIElement, in app: XCUIApplication) throws {
+        guard element.waitForExistence(timeout: 5) else { capture(app, "Missing control"); XCTFail("Expected control must exist"); throw ControlError.unavailable }
+        for _ in 0..<10 {
+            let visibleNavigation = app.navigationBars.allElementsBoundByIndex.last(where: { $0.isHittable })
+            let top = (visibleNavigation?.frame.maxY ?? app.frame.minY) + 8
+            let create = app.buttons["guest-create"]
+            let bottom = create.exists ? create.frame.minY - 20 : app.frame.maxY - 40
+            let target = element.elementType == .stepper ? element.buttons.element(boundBy: 1) : element
+            let frame = target.frame
+            if target.isHittable && frame.minY >= top && frame.maxY <= bottom { return }
+            let scroll = app.scrollViews.allElementsBoundByIndex.last(where: { $0.isHittable }) ?? app
+            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let delta: CGFloat = frame.minY < top ? 120 : -120
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: delta)))
+        }
+        capture(app, "Control visibility failure")
+        XCTFail("Control must be visible outside navigation and the fixed action bar"); throw ControlError.unavailable
+    }
+    @MainActor private func finishSheet(in app: XCUIApplication) throws {
+        guard let done = app.buttons.matching(identifier: "完成").allElementsBoundByIndex.last(where: { $0.isHittable }) else { XCTFail("Visible completion action required"); throw ControlError.unavailable }
+        done.tap()
     }
 
     @MainActor private func capture(_ app: XCUIApplication, _ name: String) {

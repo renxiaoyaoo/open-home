@@ -50,7 +50,8 @@ xcodebuild -project OpenHome.xcodeproj \
 ## Isolated gate UI integration test
 
 The `OpenHome UI Tests` scheme exercises activation, visible opening feedback,
-multi-door delivery-grant creation, entrance grouping, revocation and audit.
+multi-door temporary-gate creation, per-door quotas, repeat copying,
+entrance grouping, expiry/revocation and activity disclosure.
 It requires a dedicated, initially unconfigured simulator. It refuses to open
 doors unless its loopback activation has been consumed; never point it at a real
 deployment or a simulator carrying user connections.

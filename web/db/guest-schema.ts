@@ -6,7 +6,8 @@ CREATE TABLE IF NOT EXISTS guest_grants (
   encrypted_doors TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
-  revoked_at INTEGER
+  revoked_at INTEGER,
+  encrypted_token TEXT
 );
 CREATE TABLE IF NOT EXISTS guest_attempts (
   id TEXT PRIMARY KEY NOT NULL,

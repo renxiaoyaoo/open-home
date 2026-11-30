@@ -24,6 +24,7 @@ test("Node and D1 create the same durable guest-access tables", () => {
   try {
     node.exec(GUEST_SCHEMA);
     worker.exec(readFileSync(new URL("../drizzle/0012_delivery_guest_access.sql", import.meta.url), "utf8"));
+    worker.exec(readFileSync(new URL("../drizzle/0013_guest_copy_link.sql", import.meta.url), "utf8"));
     for (const table of ["guest_grants", "guest_attempts"]) {
       assert.deepEqual(node.prepare(`PRAGMA table_info(${table})`).all(), worker.prepare(`PRAGMA table_info(${table})`).all());
       assert.deepEqual(node.prepare(`PRAGMA foreign_key_list(${table})`).all(), worker.prepare(`PRAGMA foreign_key_list(${table})`).all());
@@ -68,7 +69,7 @@ test("guest grants enforce scope, independent quotas, batch outcomes, replay, co
     const { saveCentralSession } = await import("../lib/central.ts");
     const { refreshPublicDoors } = await import("../lib/access-service.ts");
     const { getDb } = await import("../db/index.ts");
-    const { createGuestGrant, readGuestGrant, openGuestDoors, revokeGuestGrant, guestAudit, listGuestGrants } = await import("../lib/guest-access.ts");
+    const { createGuestGrant, readGuestGrant, openGuestDoors, revokeGuestGrant, guestAudit, listGuestGrants, guestGrantLink } = await import("../lib/guest-access.ts");
     await saveCentralSession("test-account", "13800138000", "测试", { sessionId: "test", signingToken: "test", openId: "test", context: { cookies: {} } });
     const doors = (await refreshPublicDoors()).doors;
     const choices = doors.map((d) => ({ id: d.id, entrance: d.name !== "测试门 3" }));
@@ -97,6 +98,11 @@ test("guest grants enforce scope, independent quotas, batch outcomes, replay, co
     const issued = await create(); const token = new URL(issued.shareURL).hash.slice(1);
     assert.equal(issued.expiresAt - issued.createdAt, 90 * 60_000);
     assert.equal(issued.doors.length, 3);
+    assert.equal(issued.canCopy, true);
+    assert.equal((await guestGrantLink(issued.id, "https://native.example/api/v1")).shareURL, issued.shareURL);
+    const stored = await (await getDb()).prepare("SELECT encrypted_token AS value FROM guest_grants WHERE id=?").bind(issued.id).first<{ value: string }>();
+    assert.equal(stored!.value.includes(token), false);
+    assert.equal(JSON.stringify(await readGuestGrant(token)).includes(token), false);
     assert.equal(issued.doors.every((d) => d.remaining === 2), true);
     assert.equal("shareURL" in (await listGuestGrants())[0], false);
     await readGuestGrant(token); await readGuestGrant(token);
@@ -129,6 +135,7 @@ test("guest grants enforce scope, independent quotas, batch outcomes, replay, co
     assert.equal(audit.some((e) => e.state === "unknown"), true);
     assert.equal(JSON.stringify(audit).includes(token), false);
     await revokeGuestGrant(issued.id);
+    await assert.rejects(() => guestGrantLink(issued.id, "https://native.example/api/v1"));
     const count = sends.length;
     assert.equal((await openGuestDoors(token, { entrance: true }, randomUUID())).results.every((r) => r.state === "denied"), true);
     assert.equal(sends.length, count);
@@ -140,6 +147,33 @@ test("guest grants enforce scope, independent quotas, batch outcomes, replay, co
     assert.equal((await openGuestDoors(expiredToken, { entrance: true }, randomUUID())).results.every((r) => r.state === "denied"), true);
     assert.equal(sends.length, count);
     assert.equal((await readGuestGrant(expiredToken)).state, "expired");
+    await assert.rejects(() => guestGrantLink(expired.id, "https://native.example/api/v1"));
+    for (const maxUses of [0, 6, 1.5, "2"]) {
+      await assert.rejects(() => createGuestGrant({ doors: [{ ...choices[0], maxUses }] }, "https://native.example/api/v1"));
+    }
+    assert.equal(doors.find(d => d.name === "测试门 3")!.canAggregate, false);
+    await assert.rejects(() => createGuestGrant({ doors: [{ id: choices[2].id, entrance: true }] }, "https://native.example/api/v1"), /不支持聚合/);
+    uncertainDoor = 0;
+    const varying = await createGuestGrant({ doors: choices.map((choice, i) => ({ ...choice, maxUses: [1, 3, 5][i] })) }, "https://native.example/api/v1");
+    const varyingToken = new URL(varying.shareURL).hash.slice(1);
+    const batchKey = randomUUID();
+    const firstBatch = await openGuestDoors(varyingToken, { entrance: true }, batchKey);
+    assert.deepEqual(firstBatch.grant.doors.map(d => d.remaining), [0, 2, 5]);
+    const secondBatch = await openGuestDoors(varyingToken, { entrance: true }, randomUUID());
+    assert.equal(secondBatch.results.length, 1, "exhausted entrance is skipped without replacing other doors");
+    const beforeReplay = sends.length;
+    await openGuestDoors(varyingToken, { entrance: true }, batchKey);
+    assert.equal(sends.length, beforeReplay, "aggregate replay must not resend exhausted doors");
+    const unit = varying.doors[2];
+    for (let i = 0; i < 6; i++) await openGuestDoors(varyingToken, { doorId: unit.id }, randomUUID());
+    assert.equal((await readGuestGrant(varyingToken)).doors[2].remaining, 0);
+    const unitAudit = (await guestAudit(varying.id)).filter(e => e.doorName === unit.name && e.state === "success");
+    assert.equal(unitAudit.length, 5);
+    assert.ok(unitAudit.some(e => e.remainingBefore === 5 && e.remainingAfter === 4));
+    const fresh = await createGuestGrant({ templateGrantId: varying.id }, "https://native.example/api/v1");
+    assert.deepEqual(fresh.doors.map(d => d.maxUses), [1, 3, 5]);
+    assert.deepEqual(fresh.doors.map(d => d.remaining), [1, 3, 5]);
+
   } finally {
     globalThis.fetch = originalFetch;
     rmSync(directory, { recursive: true, force: true });

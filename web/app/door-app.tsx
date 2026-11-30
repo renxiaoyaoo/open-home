@@ -8,7 +8,7 @@ import { OperationNotice, type Notice } from "./operation-notice";
 import { prepareUnlockFeedback } from "../lib/browser-unlock-feedback";
 import { ResourceLoading } from "./resource-state";
 
-type Door = { id: string; handle: string; name: string; communityName?: string | null; passwordSupported?: boolean; selected: boolean; refreshedAt: number };
+type Door = { id: string; handle: string; name: string; communityName?: string | null; passwordSupported?: boolean; selected: boolean; canAggregate: boolean; refreshedAt: number };
 type Account = { id: string; username: string };
 type DoorPassword = { value: string; validUntil: number };
 type Toast = Notice;
@@ -254,7 +254,7 @@ export function DoorApp({ activeByDefault = true }: { activeByDefault?: boolean 
         )}
       </section>
 
-      {loggedIn && doors.length > 0 && <div className="mx-auto mt-5 max-w-[520px]"><button className="secondary-button w-full" onClick={() => setSharingAccess(true)}>配送临时通行</button></div>}
+      {loggedIn && doors.length > 0 && <div className="mx-auto mt-5 max-w-[520px]"><button className="secondary-button w-full" onClick={() => setSharingAccess(true)}>临时门禁</button></div>}
       {sharingAccess && <GuestAccessManager doors={doors} onClose={() => setSharingAccess(false)} />}
       {logoutTarget && <div className="fixed inset-0 z-40 grid place-items-center bg-[#2d2d2a]/35 p-5 backdrop-blur-sm" onMouseDown={(event) => { if (event.currentTarget === event.target) setLogoutTarget(null); }}><section role="dialog" aria-modal="true" aria-labelledby="logout-title" className="w-full max-w-[340px] rounded-[18px] border border-[#dedbd3] bg-[#fbfaf7] p-5 shadow-[0_24px_70px_rgba(45,45,42,.16)]"><div className="flex items-start justify-between"><h2 id="logout-title" className="font-display mt-1 text-[22px] font-medium tracking-[-.03em]">退出账号？</h2><button onClick={() => setLogoutTarget(null)} aria-label="取消退出" className="grid h-9 w-9 place-items-center rounded-[9px] bg-[#eeeae3] text-[#77736b]"><X size={18} /></button></div><p className="mt-3 truncate text-sm text-[#77736b]">{logoutTarget.username}</p><div className="mt-6 grid grid-cols-2 gap-2.5"><button onClick={() => setLogoutTarget(null)} className="h-12 rounded-[10px] bg-[#eeeae3] text-sm font-medium text-[#56534d]">取消</button><button onClick={() => logoutAccount(logoutTarget)} disabled={busy !== null} className="h-12 rounded-[10px] bg-[#d97757] text-sm font-semibold text-white disabled:opacity-50">{busy === `logout:${logoutTarget.id}` ? <LoaderCircle className="mx-auto animate-spin" size={18} /> : "确认退出"}</button></div></section></div>}
     </main>

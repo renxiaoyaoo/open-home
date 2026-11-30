@@ -4,19 +4,19 @@ import { openPublicDoor, refreshPublicDoors } from "./access-service.ts";
 import { openSession, sealSession, stableOpaqueId } from "./session-crypto.ts";
 import type { GuestAuditEvent } from "./guest-contract.ts";
 
-type GrantDoor = { id: string; name: string; communityName: string | null; handle: string; entrance: boolean };
-type Grant = { id: string; encryptedDoors: string; createdAt: number; expiresAt: number; revokedAt: number | null };
+type GrantDoor = { id: string; name: string; communityName: string | null; handle: string; entrance: boolean; maxUses: number };
+type Grant = { id: string; encryptedDoors: string; encryptedToken: string | null; createdAt: number; expiresAt: number; revokedAt: number | null };
 type AttemptState = "pending" | "success" | "failed" | "unknown" | "denied";
-type Attempt = { id: string; doorId: string; state: AttemptState; createdAt: number; completedAt: number | null };
+type Attempt = { id: string; doorId: string; requestKey: string; state: AttemptState; createdAt: number; completedAt: number | null };
 export class GuestAccessError extends Error {
   status: number;
   constructor(message: string, status = 400) { super(message); this.status = status; }
 }
-const grantColumns = "id,encrypted_doors AS encryptedDoors,created_at AS createdAt,expires_at AS expiresAt,revoked_at AS revokedAt";
-const attemptColumns = "id,door_id AS doorId,state,created_at AS createdAt,completed_at AS completedAt";
+const grantColumns = "id,encrypted_doors AS encryptedDoors,encrypted_token AS encryptedToken,created_at AS createdAt,expires_at AS expiresAt,revoked_at AS revokedAt";
+const attemptColumns = "id,door_id AS doorId,request_key AS requestKey,state,created_at AS createdAt,completed_at AS completedAt";
 const durations = [60, 90, 120, 150, 180];
 const pendingLifetime = 60_000;
-function doorsOf(grant: Grant) { return openSession<GrantDoor[]>(grant.encryptedDoors); }
+function doorsOf(grant: Grant) { return openSession<GrantDoor[]>(grant.encryptedDoors).map((door) => ({ ...door, maxUses: door.maxUses ?? 2 })); }
 function effectiveState(attempt: Attempt): AttemptState { return attempt.state === "pending" && attempt.createdAt <= Date.now() - pendingLifetime ? "unknown" : attempt.state; }
 function consumes(state: AttemptState) { return ["pending", "success", "unknown"].includes(state); }
 function validID(value: string) { if (!/^[0-9a-f-]{36}$/i.test(value)) throw new GuestAccessError("通行记录不存在", 404); return value; }
@@ -34,14 +34,14 @@ async function grantByToken(token: string) {
 async function attemptsFor(id: string) { return (await (await getDb()).prepare(`SELECT ${attemptColumns} FROM guest_attempts WHERE grant_id=? ORDER BY created_at,id`).bind(id).all<Attempt>()).results; }
 async function project(grant: Grant) {
   const attempts = await attemptsFor(grant.id);
-  const doors = doorsOf(grant).map(({ id, name, communityName, entrance }) => ({
-    id, name, communityName, entrance,
-    remaining: Math.max(0, 2 - attempts.filter((a) => a.doorId === id && consumes(a.state)).length),
+  const doors = doorsOf(grant).map(({ id, name, communityName, entrance, maxUses }) => ({
+    id, name, communityName, entrance, maxUses,
+    remaining: Math.max(0, maxUses - attempts.filter((a) => a.doorId === id && consumes(a.state)).length),
     pending: attempts.some((a) => a.doorId === id && effectiveState(a) === "pending"),
     uncertain: attempts.some((a) => a.doorId === id && effectiveState(a) === "unknown"),
   }));
   const state = grant.revokedAt ? "revoked" : grant.expiresAt <= Date.now() ? "expired" : doors.every((d) => d.remaining === 0) ? "exhausted" : "active";
-  return { id: grant.id, createdAt: grant.createdAt, expiresAt: grant.expiresAt, durationMinutes: (grant.expiresAt - grant.createdAt) / 60_000, revokedAt: grant.revokedAt, state, doors };
+  return { id: grant.id, createdAt: grant.createdAt, expiresAt: grant.expiresAt, durationMinutes: (grant.expiresAt - grant.createdAt) / 60_000, revokedAt: grant.revokedAt, canCopy: state === "active" && Boolean(grant.encryptedToken), state, doors };
 }
 
 export async function createGuestGrant(input: unknown, publicAPIURL: string) {
@@ -51,24 +51,34 @@ export async function createGuestGrant(input: unknown, publicAPIURL: string) {
   if (body?.templateGrantId !== undefined) {
     if (typeof body.templateGrantId !== "string" || selections !== undefined) throw new GuestAccessError("通行配置无效");
     const template = await grantByID(body.templateGrantId);
-    selections = doorsOf(template).map(({ id, entrance }) => ({ id, entrance }));
+    selections = doorsOf(template).map(({ id, entrance, maxUses }) => ({ id, entrance, maxUses }));
     durationMinutes = body.durationMinutes ?? (template.expiresAt - template.createdAt) / 60_000;
   }
   if (typeof durationMinutes !== "number" || !durations.includes(durationMinutes)) throw new GuestAccessError("有效期须为 1 至 3 小时，每半小时一档");
   if (!Array.isArray(selections) || !selections.length || selections.length > 100) throw new GuestAccessError("请选择门禁，单次最多 100 扇");
-  const choices = selections as Array<{ id?: unknown; entrance?: unknown }>;
+  const choices = selections as Array<{ id?: unknown; entrance?: unknown; maxUses?: unknown }>;
   if (choices.some((d) => !d || typeof d.id !== "string" || typeof d.entrance !== "boolean") || new Set(choices.map((d) => d.id)).size !== choices.length) throw new GuestAccessError("门禁选择无效");
   const available = await refreshPublicDoors();
   const doors = choices.map((choice) => {
     const door = available.doors.find((d) => d.id === choice.id);
     if (!door) throw new GuestAccessError("所选门禁已不可用，请刷新后重试");
-    return { id: door.id, name: door.name, communityName: door.communityName ?? null, handle: door.handle, entrance: choice.entrance as boolean };
+    if (choice.entrance && !door.canAggregate) throw new GuestAccessError("此门禁不支持聚合开启，请单独开门");
+    const maxUses = choice.maxUses ?? 2;
+    if (typeof maxUses !== "number" || !Number.isInteger(maxUses) || maxUses < 1 || maxUses > 5) throw new GuestAccessError("每扇门可开次数须为 1 至 5 次");
+    return { maxUses, id: door.id, name: door.name, communityName: door.communityName ?? null, handle: door.handle, entrance: choice.entrance as boolean };
   });
   const now = Date.now(); const id = randomUUID(); const token = randomBytes(32).toString("base64url");
-  await (await getDb()).prepare("INSERT INTO guest_grants (id,token_hash,encrypted_doors,created_at,expires_at) VALUES (?,?,?,?,?)")
-    .bind(id, stableOpaqueId("guest-token", [token]), sealSession(doors), now, now + durationMinutes * 60_000).run();
+  await (await getDb()).prepare("INSERT INTO guest_grants (id,token_hash,encrypted_doors,encrypted_token,created_at,expires_at) VALUES (?,?,?,?,?,?)")
+    .bind(id, stableOpaqueId("guest-token", [token]), sealSession(doors), sealSession({ token }), now, now + durationMinutes * 60_000).run();
   const url = new URL(`${publicAPIURL.replace(/\/$/, "")}/guest-access/visit`); url.hash = token;
   return { ...await project(await grantByID(id)), shareURL: url.toString() };
+}
+export async function guestGrantLink(id: string, publicAPIURL: string) {
+  const grant = await grantByID(id);
+  if (!(await project(grant)).canCopy || !grant.encryptedToken) throw new GuestAccessError("此链接无法复制，请生成新链接", 410);
+  const { token } = openSession<{ token: string }>(grant.encryptedToken);
+  const url = new URL(`${publicAPIURL.replace(/\/$/, "")}/guest-access/visit`); url.hash = token;
+  return { shareURL: url.toString() };
 }
 export async function listGuestGrants() {
   const rows = await (await getDb()).prepare(`SELECT ${grantColumns} FROM guest_grants ORDER BY created_at DESC LIMIT 100`).all<Grant>();
@@ -87,9 +97,10 @@ export async function guestAudit(id: string) {
   if (grant.revokedAt) events.push({ at: grant.revokedAt, kind: "revoked", doorName: null, state: null, completedAt: null, remainingBefore: null, remainingAfter: null });
   const used = new Map<string, number>();
   for (const attempt of await attemptsFor(id)) {
-    const before = Math.max(0, 2 - (used.get(attempt.doorId) ?? 0));
+    const limit = doors.find((door) => door.id === attempt.doorId)!.maxUses;
+    const before = Math.max(0, limit - (used.get(attempt.doorId) ?? 0));
     const after = Math.max(0, before - (consumes(attempt.state) ? 1 : 0));
-    used.set(attempt.doorId, 2 - after);
+    used.set(attempt.doorId, limit - after);
     events.push({ at: attempt.createdAt, kind: "open", doorName: doors.find((d) => d.id === attempt.doorId)?.name ?? "门禁", state: effectiveState(attempt), completedAt: attempt.completedAt, remainingBefore: before, remainingAfter: after });
   }
   return events.sort((a, b) => b.at - a.at);
@@ -101,7 +112,11 @@ export async function openGuestDoors(token: string, input: unknown, requestKey: 
   const grant = await grantByToken(token);
   const requested = input as { entrance?: unknown; doorId?: unknown };
   const all = doorsOf(grant);
-  const targets = requested?.entrance === true ? all.filter((d) => d.entrance) : all.filter((d) => d.id === requested?.doorId);
+  const attempts = await attemptsFor(grant.id);
+  const targets = requested?.entrance === true ? all.filter((door) => door.entrance && (
+    attempts.some((attempt) => attempt.doorId === door.id && attempt.requestKey === requestKey)
+    || attempts.filter((attempt) => attempt.doorId === door.id && consumes(attempt.state)).length < door.maxUses
+  )) : all.filter((door) => door.id === requested?.doorId);
   if (!targets.length) throw new GuestAccessError("未授权此门禁", 403);
   const db = await getDb();
   const results = await Promise.all(targets.map(async (door) => {
@@ -110,12 +125,12 @@ export async function openGuestDoors(token: string, input: unknown, requestKey: 
     // serializes competing workers without a process-local lock or a cache.
     const claimed = await db.prepare(`INSERT INTO guest_attempts (id,grant_id,door_id,request_key,state,created_at)
       SELECT ?,?,?,?,CASE WHEN revoked_at IS NULL AND expires_at>?
-      AND (SELECT COUNT(*) FROM guest_attempts WHERE grant_id=? AND door_id=? AND state IN ('pending','success','unknown'))<2
+      AND (SELECT COUNT(*) FROM guest_attempts WHERE grant_id=? AND door_id=? AND state IN ('pending','success','unknown'))<?
       AND NOT EXISTS (SELECT 1 FROM guest_attempts WHERE grant_id=? AND door_id=? AND state='pending' AND created_at>?)
       THEN 'pending' ELSE 'denied' END,? FROM guest_grants WHERE id=?
       AND (SELECT COUNT(*) FROM guest_attempts WHERE grant_id=?)<1024
       ON CONFLICT(grant_id,door_id,request_key) DO NOTHING RETURNING ${attemptColumns}`)
-      .bind(id, grant.id, door.id, requestKey, now, grant.id, door.id, grant.id, door.id, now - pendingLifetime, now, grant.id, grant.id).first<Attempt>();
+      .bind(id, grant.id, door.id, requestKey, now, grant.id, door.id, door.maxUses, grant.id, door.id, now - pendingLifetime, now, grant.id, grant.id).first<Attempt>();
     if (!claimed) {
       const previous = await db.prepare(`SELECT ${attemptColumns} FROM guest_attempts WHERE grant_id=? AND door_id=? AND request_key=?`).bind(grant.id, door.id, requestKey).first<Attempt>();
       return { doorId: door.id, state: previous ? effectiveState(previous) : "denied", replayed: true };

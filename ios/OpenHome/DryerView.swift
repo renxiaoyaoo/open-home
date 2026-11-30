@@ -130,6 +130,7 @@ struct DryerView: View {
     @Environment(AppModel.self) private var appModel
     @State private var model: DryerViewModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirmsPowerOff = false
     @State private var configuringProgram: DryerProgram?
     init(provider: any DryerProvider, registrar: (any LiveActivityRegistrar)? = nil) { _model = State(initialValue: DryerViewModel(provider: provider, registrar: registrar)) }
@@ -137,84 +138,55 @@ struct DryerView: View {
     var body: some View {
         Group {
             if let value = model.snapshot {
-                List {
-                    Section {
-                        infoRow("状态", value.state.label, tone: statusTone(value.state.label))
-                        LabeledContent("剩余") {
-                            digitalClock(value.remainingMinutes, blinking: value.state == .running || value.state == .paused || value.state == .scheduled)
-                                .font(.title3.weight(.semibold)).monospacedDigit()
-                        }
-                        infoRow("程序", value.programName ?? "未选择程序")
-                        infoRow("更新时间", "未知")
-                    } header: {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
                         OpenHomeResourceTitle(title: value.name)
-                    }
-                    Section {
+                        OpenHomePanel {
+                            infoRow("状态", value.state.label, tone: statusTone(value.state.label))
+                            LabeledContent("剩余") {
+                                digitalClock(value.remainingMinutes, blinking: value.state == .running || value.state == .paused || value.state == .scheduled)
+                                    .font(.title2.weight(.medium)).monospacedDigit()
+                            }
+                            infoRow("程序", value.programName ?? "未选择程序")
+                            infoRow("更新时间", "未知")
+                        }
                         HStack(spacing: 12) {
                             Button { if value.state == .off { Task { await model.togglePower() } } else { confirmsPowerOff = true } } label: {
                                 Label(value.state == .off ? "开机" : "关机", systemImage: "power").frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                            .disabled(model.isOperating)
+                            }.buttonStyle(.bordered).disabled(model.isOperating)
                             Button { Task { await model.primaryAction() } } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: actionSymbol(value.state)).symbolRenderingMode(.monochrome)
-                                    Text(actionTitle(value.state))
-                                }
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                            .disabled(model.isOperating || value.state == .off)
-                        }
-                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                    }
-                    Section("预约") {
-                        infoRow("程序", model.selectedProgram?.name ?? "请选择程序")
-                        DatePicker("开始", selection: $model.scheduledStart, displayedComponents: .hourAndMinute).disabled(value.state == .scheduled || value.state == .running)
-                        infoRow("预计完成", model.expectedFinish(for: model.selectedProgram)?.formatted(date: .omitted, time: .shortened) ?? "—")
-                    }
-                    Section {
-                        Button { Task { await model.schedule() } } label: {
-                            Text(value.state == .scheduled ? "已预约" : "确认预约").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .disabled(model.isOperating || value.state == .scheduled || model.selectedProgram == nil || value.state == .running || value.state == .off)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                    }
-                    Section("程序") {
+                                Label(actionTitle(value.state), systemImage: actionSymbol(value.state)).frame(maxWidth: .infinity)
+                            }.buttonStyle(.borderedProminent).disabled(model.isOperating || value.state == .off)
+                        }.controlSize(.large)
+                        Text("程序").font(.headline)
                         Picker("分类", selection: $model.programGroup) { ForEach(["日常程序", "特定材质", "DIY"], id: \.self) { Text($0).tag($0) } }
                             .pickerStyle(.segmented)
                             .onChange(of: model.programGroup) { _, _ in model.showsAllPrograms = false }
-                        ForEach(model.visiblePrograms) { program in
-                            let selected = program.value == model.snapshot?.programID && (program.group != "DIY" || program.name == model.snapshot?.programName)
-                            Button { Task { await model.select(program) } } label: {
-                                HStack {
-                                    Text(program.name).foregroundStyle(.primary)
-                                    Spacer()
-                                    Text("\(program.minutes) 分钟").foregroundStyle(.secondary)
-                                    if selected { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
-                                }
+                        LazyVGrid(columns: [.init(.flexible()), .init(.flexible())], spacing: 10) {
+                            ForEach(model.visiblePrograms) { program in
+                                let selected = program.value == model.snapshot?.programID && (program.group != "DIY" || program.name == model.snapshot?.programName)
+                                programButton(program, selected: selected)
                             }
-                            .disabled(!model.canChangeProgram)
                         }
                         if model.programGroup != "DIY", model.programs.filter({ $0.group == model.programGroup }).count > 4 {
-                            Button(model.showsAllPrograms ? "收起" : "更多") { model.showsAllPrograms.toggle() }
+                            Button(model.showsAllPrograms ? "收起" : "更多") { model.showsAllPrograms.toggle() }.buttonStyle(.bordered)
                         }
                         if let selected = model.selectedProgram, selected.group == model.programGroup, !(selected.parameters ?? []).isEmpty, model.canChangeProgram {
-                            Button("参数设置") { configuringProgram = selected }
+                            Button("参数设置") { configuringProgram = selected }.buttonStyle(.bordered)
                         }
-                    }
-                    if let message = model.message { Section { OpenHomeNotice(message: message, kind: .error) }.listRowInsets(EdgeInsets()) }
+                        Text("预约").font(.headline)
+                        OpenHomePanel {
+                            infoRow("程序", model.selectedProgram?.name ?? "请选择程序")
+                            DatePicker("开始", selection: $model.scheduledStart, displayedComponents: .hourAndMinute).disabled(value.state == .scheduled || value.state == .running)
+                            infoRow("预计完成", model.expectedFinish(for: model.selectedProgram)?.formatted(date: .omitted, time: .shortened) ?? "—")
+                        }
+                        Button { Task { await model.schedule() } } label: { Text(value.state == .scheduled ? "已预约" : "确认预约").frame(maxWidth: .infinity) }
+                            .buttonStyle(.bordered).controlSize(.large)
+                            .disabled(model.isOperating || value.state == .scheduled || model.selectedProgram == nil || value.state == .running || value.state == .off)
+                        if let message = model.message { OpenHomeNotice(message: message, kind: .error) }
+                    }.padding(16)
                 }
-                .listStyle(.insetGrouped)
+                .background(Color(uiColor: .systemGroupedBackground))
             } else if model.isLoading { ProgressView("正在读取干衣机").frame(maxWidth: .infinity, maxHeight: .infinity) }
             else { OpenHomeUnavailable(title: "还没有干衣机内容", systemImage: "washer", description: model.message, actionTitle: "重试") { Task { await model.refresh() } } }
         }
@@ -254,65 +226,20 @@ struct DryerView: View {
             }
         }
     }
-    private func statusCard(_ value: DryerSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(value.programName ?? "未选择程序").font(.title2.weight(.semibold)).lineLimit(2)
-            LabeledContent("当前状态", value: value.state.label)
-            HStack(alignment: .firstTextBaseline) {
-                Text("剩余时间").foregroundStyle(.secondary)
-                Spacer()
-                digitalClock(value.remainingMinutes, blinking: value.state == .running || value.state == .paused || value.state == .scheduled).font(.largeTitle.weight(.medium)).monospacedDigit().minimumScaleFactor(0.75).lineLimit(1)
-            }
-        }
-    }
-    private func scheduleCard(_ value: DryerSnapshot) -> some View {
-        VStack(spacing: 10) {
-            HStack { Label("预约", systemImage: "calendar.badge.clock").font(.headline); Spacer(); Text(model.selectedProgram?.name ?? "请选择程序").font(.caption).foregroundStyle(.secondary) }
-            HStack(spacing: 8) {
-                VStack(alignment: .leading) { Text("开始").font(.caption2).foregroundStyle(.secondary); DatePicker("开始", selection: $model.scheduledStart, displayedComponents: .hourAndMinute).labelsHidden().disabled(value.state == .scheduled || value.state == .running) }.frame(maxWidth: .infinity, alignment: .leading)
-                VStack(alignment: .leading) { Text("预计完成").font(.caption2).foregroundStyle(.secondary); Text(model.expectedFinish(for: model.selectedProgram)?.formatted(date: .omitted, time: .shortened) ?? "—").font(.headline.monospacedDigit()) }.frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Button { Task { await model.schedule() } } label: { Label(value.state == .scheduled ? "已预约" : "确认预约", systemImage: "calendar.badge.checkmark").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).disabled(model.isOperating || value.state == .scheduled || model.selectedProgram == nil || value.state == .running || value.state == .off)
-        }
-    }
-    private var programCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Picker("程序分类", selection: $model.programGroup) { ForEach(["日常程序", "特定材质", "DIY"], id: \.self) { Text($0).tag($0) } }.pickerStyle(.segmented).controlSize(.large).onChange(of: model.programGroup) { _, _ in model.showsAllPrograms = false }
-            LazyVGrid(columns: [.init(.flexible()), .init(.flexible())], spacing: 8) {
-                ForEach(model.visiblePrograms) { program in
-                    let selected = program.value == model.snapshot?.programID && (program.group != "DIY" || program.name == model.snapshot?.programName)
-                    Button { Task { await model.select(program) } } label: { HStack(spacing: 9) { Image(systemName: programSymbol(program.icon)).frame(width: 30, height: 30).background(selected ? Color.openHomeLiving : Color.openHomeLiving.opacity(0.10), in: RoundedRectangle(cornerRadius: 8)).foregroundStyle(selected ? .white : Color.openHomeLiving); VStack(alignment: .leading, spacing: 2) { Text(program.name).font(.subheadline.bold()).lineLimit(1); Text("\(program.minutes) 分钟").font(.caption2).foregroundStyle(.secondary) }; Spacer() }.padding(10).frame(minHeight: 58).background(selected ? Color.openHomeLiving.opacity(0.10) : Color.openHomeBackground, in: RoundedRectangle(cornerRadius: 12)) }.buttonStyle(.plain).disabled(!model.canChangeProgram)
-                }
-            }
-            if model.programGroup != "DIY", model.programs.filter({ $0.group == model.programGroup }).count > 4 { Button(model.showsAllPrograms ? "收起" : "更多") { model.showsAllPrograms.toggle() }.font(.caption.bold()).frame(maxWidth: .infinity) }
-            if let selected = model.selectedProgram, selected.group == model.programGroup, !(selected.parameters ?? []).isEmpty, model.canChangeProgram {
-                Button { configuringProgram = selected } label: {
-                    HStack { VStack(alignment: .leading, spacing: 2) { Text(selected.name).font(.subheadline.bold()); if let description = selected.description { Text(description).font(.caption2).foregroundStyle(.secondary).lineLimit(2) } }; Spacer(); Text("参数设置").font(.subheadline); Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.secondary) }
-                }
-            }
-        }
-    }
-    private func controlCard(_ value: DryerSnapshot) -> some View {
-        HStack(spacing: 10) {
-            Button { if value.state == .off { Task { await model.togglePower() } } else { confirmsPowerOff = true } } label: { Label(value.state == .off ? "开机" : "关机", systemImage: "power") }.buttonStyle(.bordered).disabled(model.isOperating)
-            Spacer()
-            Button { Task { await model.primaryAction() } } label: { Label(actionTitle(value.state), systemImage: actionSymbol(value.state)) }.buttonStyle(.borderedProminent).disabled(model.isOperating || value.state == .off)
-        }
-    }
     private func infoRow(_ title: String, _ value: String, tone: Color = .secondary) -> some View {
         LabeledContent(title) { Text(value).foregroundStyle(tone) }
     }
     private func digitalClock(_ minutes: Int?, blinking: Bool) -> some View {
         let value = max(0, minutes ?? 0); let hours = String(format: "%02d", value / 60); let remainder = String(format: "%02d", value % 60)
         return TimelineView(.periodic(from: .now, by: 0.5)) { context in
-            let bright = !blinking || Int(context.date.timeIntervalSince1970 * 2) % 2 == 0
+            let bright = reduceMotion || !blinking || Int(context.date.timeIntervalSince1970 * 2) % 2 == 0
             HStack(spacing: 0) { Text(hours); Text(":").opacity(bright ? 1 : 0.18); Text(remainder) }
                 .accessibilityElement(children: .ignore).accessibilityLabel("\(hours) 小时 \(remainder) 分钟")
         }
     }
     private func actionTitle(_ state: DryerSnapshot.State) -> String { switch state { case .scheduled: "取消预约"; case .running: "暂停"; case .paused: "继续"; default: "启动" } }
     private func actionSymbol(_ state: DryerSnapshot.State) -> String { switch state { case .scheduled: "xmark"; case .running: "pause.fill"; default: "play.fill" } }
-    private func programSymbol(_ icon: String) -> String { switch icon { case "large", "bedding": "bed.double.fill"; case "timed": "timer"; case "warm": "flame.fill"; case "fresh": "wind"; case "sport": "figure.run"; case "shirt": "tshirt.fill"; default: "sparkles" } }
+
 }
 
 private struct DryerProgramSettingsView: View {
