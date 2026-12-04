@@ -11,7 +11,8 @@ const token=location.hash.slice(1);
 let view,busy=false,busyID=null,lastRequest=null;
 const status=document.querySelector('#status'),actions=document.querySelector('#actions'),refresh=document.querySelector('#refresh');
 function note(message,kind=''){status.textContent=message;status.className=kind}
-async function api(path,options={}){const response=await fetch(location.pathname.replace(/\\/visit$/,'')+path,{...options,signal:AbortSignal.timeout(20000),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...options.headers}});const payload=await response.json();if(!response.ok||!payload.ok){const error=new Error(payload.message||'请求失败');error.status=response.status;throw error}return payload.data}
+const GUEST_API_BASE='/api/v1/guest-access';
+async function api(path,options={}){const response=await fetch(GUEST_API_BASE+path,{...options,signal:AbortSignal.timeout(20000),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...options.headers}});const payload=await response.json();if(!response.ok||!payload.ok){const error=new Error(payload.message||'请求失败');error.status=response.status;throw error}return payload.data}
 function render(){
  if(!view)return;actions.replaceChildren();
  for(const action of view.actions){const button=document.createElement('button');if(busy&&busyID===action.id){const spinner=document.createElement('span');spinner.className='spinner';spinner.setAttribute('aria-hidden','true');button.append(spinner)}button.append(document.createTextNode(action.label));button.disabled=busy||!action.available;button.setAttribute('aria-busy',String(busy&&busyID===action.id));button.addEventListener('click',()=>open(action));actions.append(button)}
