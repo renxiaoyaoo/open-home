@@ -1,5 +1,6 @@
 {
-  "name": "open-home",
+  "name": "__WORKER_NAME__",
+  "account_id": "__ACCOUNT_ID__",
   "main": "dist/server/index.js",
   "compatibility_date": "2026-05-15",
   "compatibility_flags": ["nodejs_compat"],
@@ -8,6 +9,9 @@
   __ROUTES__
   "rules": [{ "type": "ESModule", "globs": ["**/*.js", "**/*.mjs"] }],
   "vars": {
+    "OPENHOME_DEPLOYMENT_TARGET_SHA256": "__TARGET_SHA256__",
+    "OPENHOME_BROWSER_IDENTITY_HEADER": __IDENTITY_HEADER__,
+    "OPENHOME_DEPLOYMENT_KEY_SHA256": "__KEY_SHA256__",
     "OPENHOME_ACCESS_ENABLED": "__API_ENABLED__",
     "OPENHOME_PUBLIC_API_URL": __PUBLIC_API_URL__
   },
