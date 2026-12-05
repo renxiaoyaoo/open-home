@@ -5,6 +5,7 @@ export type PublicDoor = {
   communityName: string | null;
   passwordSupported: boolean;
   selected: boolean;
+  canAggregate: boolean;
   refreshedAt: number;
 };
 
@@ -15,7 +16,8 @@ export function publicDoor(row: {
   communityName: string | null;
   passwordSupported: boolean;
   selected: boolean;
+  canAggregate: boolean;
   refreshedAt: number;
 }): PublicDoor {
-  return { id: row.id, handle: row.handle, name: row.name, communityName: row.communityName, passwordSupported: row.passwordSupported, selected: row.selected, refreshedAt: row.refreshedAt };
+  return { id: row.id, handle: row.handle, name: row.name, communityName: row.communityName, passwordSupported: row.passwordSupported, selected: row.selected, canAggregate: row.canAggregate, refreshedAt: row.refreshedAt };
 }

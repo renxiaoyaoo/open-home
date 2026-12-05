@@ -7,6 +7,7 @@ final class LiveStatusManager {
     private var tokenTasks: [String: Task<Void, Never>] = [:]
 
     init(registrar: (any LiveActivityRegistrar)? = nil) { self.registrar = registrar }
+    deinit { for task in tokenTasks.values { task.cancel() } }
 
     func start(attributes: OpenHomeStatusAttributes, state: OpenHomeStatusAttributes.ContentState) async throws -> String {
         if let activity = Activity<OpenHomeStatusAttributes>.activities.first(where: { $0.attributes.provider == attributes.provider && $0.attributes.resourceID == attributes.resourceID }) {
@@ -32,9 +33,15 @@ final class LiveStatusManager {
 
     func end(activityID: String, state: OpenHomeStatusAttributes.ContentState) async {
         guard let activity = Activity<OpenHomeStatusAttributes>.activities.first(where: { $0.id == activityID }) else { return }
-        await activity.end(.init(state: state, staleDate: nil), dismissalPolicy: .default)
+        await activity.end(.init(state: state, staleDate: nil), dismissalPolicy: .immediate)
         tokenTasks.removeValue(forKey: activityID)?.cancel()
         await registrar?.unregister(activityID: activityID)
+    }
+
+    func end(provider: ProviderID, resourceID: String? = nil, state: OpenHomeStatusAttributes.ContentState) async {
+        for activity in Activity<OpenHomeStatusAttributes>.activities where activity.attributes.provider == provider && (resourceID == nil || activity.attributes.resourceID == resourceID) {
+            await end(activityID: activity.id, state: state)
+        }
     }
 
     private func observePushToken(for activity: Activity<OpenHomeStatusAttributes>) {

@@ -39,7 +39,10 @@ Remote mode keeps only provider-scoped accounts and encrypted upstream sessions 
 so several clients can share one center. Resource lists, provider-owned common
 selection, and ordering are read from the provider on every request. Encrypted
 opaque resource handles carry the target needed for an immediate operation, so
-the center does not persist resource caches or upstream identifiers. Duplicate
+the center does not persist resource caches. Temporary guest grants additionally
+retain encrypted, explicitly selected door targets as expiring authorization
+data, with durable per-door attempt accounting and owner-visible audit history.
+This is separate from ordinary resource reads and provider session storage. Duplicate
 open suppression is short-lived process memory, not an activity record. Local
 mode does not call the OpenHome database and keeps its upstream session in
 platform secure storage. The same upstream account must not be active in both

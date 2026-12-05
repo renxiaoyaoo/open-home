@@ -190,7 +190,7 @@ export function communityIds(payload: unknown): number[] {
 }
 
 function passwordModels() { return new Set(providerBundle().access.passwordModels || []); }
-export type Door = { doorControlId: number; communityId: number; name: string; communityName?: string; communityCode?: string; mac?: string; deviceModel?: string; passwordSupported?: boolean; selected?: boolean; providerOrder?: number };
+export type Door = { doorControlId: number; communityId: number; name: string; communityName?: string; communityCode?: string; mac?: string; deviceModel?: string; passwordSupported?: boolean; selected?: boolean; canAggregate?: boolean; providerOrder?: number };
 
 export type DoorSortState = {
   gate: number[];
@@ -222,6 +222,17 @@ function safeDoorIds(value: unknown) {
   };
   visit(value);
   return ids;
+}
+
+/** Only the provider's formal entrance category permits grouped opening. */
+export function entranceDoorIds(payload: unknown): Set<number> {
+  const ids = new Set<number>();
+  const excluded = new Set<number>();
+  walk(payload, (item) => {
+    safeDoorIds(item.gateDoorList).forEach((id) => ids.add(id));
+    [...safeDoorIds(item.buildingDoorList), ...safeDoorIds(item.customDoorList)].forEach((id) => excluded.add(id));
+  });
+  return new Set([...ids].filter((id) => !excluded.has(id)));
 }
 
 /** Recover the provider's door-sort state from the configured complete list. */

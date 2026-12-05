@@ -30,6 +30,7 @@ local.properties
 key.properties
 .env
 .env.*
+.dev.vars*
 web/wrangler.production.jsonc
 web/data/
 *.pcap

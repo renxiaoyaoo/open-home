@@ -8,3 +8,7 @@ artifacts
 analysis
 runtime
 logs
+**/.dev.vars*
+**/data
+**/.wrangler
+**/wrangler.production.jsonc

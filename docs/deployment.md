@@ -1,50 +1,187 @@
 # Deployment
 
-## Node.js and SQLite
+OpenHome supports Node.js/SQLite, Docker and Cloudflare Workers/D1. The same
+provider bundle and instance key work across hosts; a database migration between
+platforms is a separate operation. Provider values are supplied privately by the
+deployer. The public repository contains only a neutral template and contract.
 
-Node.js is the portable default and requires no Cloudflare services. Configure `.env.local`, run `npm run build:node`, then `npm run start:node`. Persist the directory containing `OPENHOME_DATABASE_PATH` and terminate TLS at a reverse proxy.
+## First installation
 
-## Docker
+From `web/`, install the locked dependencies and initialize private configuration:
 
-Build from `deploy/docker/Dockerfile`, mount `/app/web/data`, and pass configuration as environment variables or secrets. The image runs the standard Next.js server and local SQLite.
+```sh
+npm ci
+npm run deployment:init
+```
 
-## Cloudflare Workers and D1
+This creates `web/.env.local` with a cryptographically random 32-byte instance
+key and mode `0600`. Repeating initialization retains the file byte for byte.
+An existing file with a missing/invalid key, or an existing local database without
+its profile, stops initialization: restore the original configuration instead.
+A supplied `OPENHOME_SESSION_ENCRYPTION_KEY` is retained when creating a profile.
+Normal builds and deployments never generate keys.
 
-The Cloudflare adapter is optional. Set `OPENHOME_CF_DATABASE_ID` and optionally `OPENHOME_CF_DATABASE_NAME`, `OPENHOME_CF_CUSTOM_DOMAIN`, `OPENHOME_CF_API_DOMAIN`, and `OPENHOME_ACCESS_ENABLED=1` in the private deployment environment, configure Worker secrets, then run `npm run cf:deploy` from `web`. The generated `web/wrangler.production.jsonc` is ignored. No account ID, database UUID, custom domain, or secret belongs in this repository.
+Fill the target settings and choose one private bundle input in `.env.local`:
 
-Cloudflare refreshes registered Live Activities once per minute. On Node, run `npm run live-activities:refresh` from any scheduler at the same cadence; both adapters execute the same transport-neutral refresh use case.
+- `OPENHOME_PROVIDER_BUNDLE_FILE`: recommended; use a private JSON file such as
+  `.env.provider.json`. Cloudflare resolves this relative to the profile; Node
+  resolves it relative to the startup working directory and loads it once per
+  process. Restart the server after changing its private configuration.
+- `OPENHOME_PROVIDER_BUNDLE`: JSON supplied through the private environment.
+- `OPENHOME_PROVIDER_BUNDLE_URL` and `OPENHOME_PROVIDER_BUNDLE_TOKEN`: optional
+  HTTPS configuration service for Cloudflare installation/update only. Run
+  `npm run deployment:init` again after filling these fields; it validates and
+  pins the initial response as `OPENHOME_PROVIDER_BUNDLE_SHA256`. Ordinary
+  deployment rejects changed content. To intentionally update it, clear the
+  digest and repeat initialization with the intended authorized source.
 
-For a private Web deployment, an identity proxy may protect the Web hostname and
-set the header named by `OPENHOME_BROWSER_IDENTITY_HEADER`. Native clients use a
-second, non-interactive API hostname routed to the same application and database;
-its application routes validate revocable OpenHome device bearer tokens. The
-Web management page creates ten-minute single-use activation links and fallback
-codes. The Cloudflare adapter derives the `/api/v1/` base from
-`OPENHOME_CF_API_DOMAIN`; other adapters set `OPENHOME_PUBLIC_API_URL`
-explicitly. Never point native activation at the
-identity-protected Web hostname.
-Protected production deployments require an explicit native API URL. The
-native origin serves only `/api/v1/` routes and accepts device authorization,
-not browser identity headers. An assigned `workers.dev` URL can be used as the
-native API URL; configuration generation enables that Worker endpoint only
-when it is the configured native origin.
-Live Activity state is refreshed through the authenticated, platform-neutral
-`POST /api/v1/live-activities/refresh` contract. Run `npm run
-live-activities:refresh` from any trusted scheduler with the deployment's
-existing API URL and session key; APNs variables remain on the application
-runtime. The scheduler may be a Node
-cron job, a CI schedule, or a platform timer; the product core does not depend
-on Cloudflare scheduling. Unchanged state is not sent again, and a terminal
-dryer state closes its registered activity.
+Use [`deploy/provider-bundle.example.json`](../deploy/provider-bundle.example.json)
+for the neutral core template and [`ProviderBundle`](../web/lib/provider-bundle.ts)
+for the complete contract, including optional modules. Blank template fields are
+intentionally unusable. Obtain protocol and client materials from an authorized
+compatible source; they cannot be generated randomly. Neither an operator's
+private repository nor a hosted bundle service is required. Do not commit actual
+values, upstream branding, private bundle JSON, endpoints or tokens.
 
-To sync an ignored private environment file through a deployment host without retaining a remote plaintext copy, run `deploy/cloudflare/sync-via-ssh.sh <ssh-target> <remote-repo-root> [private-env-file]`. The remote temporary file is removed automatically after Wrangler updates the Worker secrets.
+Validate private inputs without changing any platform state:
 
-`OPENHOME_SESSION_ENCRYPTION_KEY` is deployment-owned key material. Generate or rotate it with `node deploy/cloudflare/rotate-session-key.mjs .env.deploy.local --yes`, then sync the secrets. The tool uses 32 cryptographically random bytes encoded as 64 hexadecimal characters. Rotation deliberately makes existing stored sessions unreadable, so every account must log in again.
+```sh
+npm run deployment:check
+```
 
-Provider compatibility is installed as a schema-versioned bundle. Configure `OPENHOME_PROVIDER_BUNDLE_URL` and `OPENHOME_PROVIDER_BUNDLE_TOKEN` in the ignored private deployment environment, then run `node deploy/cloudflare/sync-secrets.mjs .env.deploy.local` from the repository root. The deployment command fetches the bundle over HTTPS and streams bounded parts directly into the Worker secret store; it does not save or print the bundle. Each deployer is responsible for an authorized compatible configuration source.
+A different profile path may follow either `deployment:init` or
+`deployment:check` after `--`. Environment variables override file values.
+Keep an encrypted backup of the profile and bundle separately from runtime
+secrets. An encrypted backup also requires a separately recoverable decryption
+identity. No particular private backup tool is required by OpenHome.
 
-Cloudflare Secrets are write-only and are not a backup. Keep the session key,
-bundle-service token, and the source values used to rebuild the provider bundle
-in encrypted private machine configuration owned by the deployer. The ignored
-deployment file may reference those inputs, but neither it nor generated bundle
-JSON belongs in Git.
+## Parameter sources
+
+| Parameter | Source and lifecycle |
+| --- | --- |
+| `OPENHOME_SESSION_ENCRYPTION_KEY` | Generated once by initialization; preserve for the life of the instance. |
+| `OPENHOME_PROVIDER_BUNDLE_FILE` or inline JSON | Private authorized compatibility configuration; no real values in public source. |
+| Bundle URL, token and SHA-256 | Optional private distribution service; token is issued by that service, digest is pinned by initialization. |
+| `OPENHOME_DATABASE_PATH` | Node only; default `./data/open-home.sqlite`. Preserve its directory. |
+| `CLOUDFLARE_ACCOUNT_ID` | Account selected by the operator; available from Cloudflare. |
+| `OPENHOME_CF_DATABASE_ID` | Returned when creating the instance's D1 database. Reuse this identifier. |
+| `OPENHOME_CF_WORKER_NAME`, `OPENHOME_CF_DATABASE_NAME` | Deployment resource names; both default to `open-home`. Choose distinct names for independent instances. |
+| `OPENHOME_CF_CUSTOM_DOMAIN`, `OPENHOME_CF_API_DOMAIN` | Optional Web/API hostnames managed by the operator. |
+| `OPENHOME_PUBLIC_API_URL` | Explicit non-interactive `/api/v1` URL; Cloudflare can derive it from the API hostname. |
+| `OPENHOME_ACCESS_ENABLED` | Defaults to `0`; set to `1` after configuring the application's access boundary. It is not authentication. |
+| `OPENHOME_BROWSER_IDENTITY_HEADER` | Trusted Web identity proxy header; defaults to `cf-access-jwt-assertion`. Never trust a header from arbitrary public callers. |
+| APNs values | Optional complete group: key ID, Apple Team, app Bundle ID and base64-encoded `.p8` private key. Obtain from the operator's developer account. |
+
+The API origin accepts revocable device bearer tokens; the protected Web origin
+uses its trusted identity proxy. Keep these origins separate when browser login
+is interactive. Hostname/access-boundary changes require an intentional migration.
+Apple signing belongs to the native build, not the server deployment. See the
+[iOS guide](../ios/README.md).
+
+## Node.js and Docker
+
+Node requires version 22.13 or newer. After configuring the private bundle and
+access boundary, run from `web/`:
+
+```sh
+npm test
+npm run lint
+npm run build:node
+npm run start:node
+```
+
+The server reads `.env.local` or its process environment. Persist the database
+directory and terminate TLS at the deployment's reverse proxy. The Node start
+command resolves private-file/database paths before the standalone server changes
+its working directory. A remote bundle
+service is not queried during ordinary server or device requests.
+
+For Docker, use `deploy/docker/compose.example.yaml` or the existing Dockerfile.
+The build context excludes private environment files and databases. Supply
+runtime configuration through environment/secrets and retain the data volume.
+When using a bundle file, mount it read-only and set its container path in
+`OPENHOME_PROVIDER_BUNDLE_FILE`; do not bake it into the image. Independent
+instances use independent volumes and keys. Recreating a container reuses its
+existing configuration and data.
+
+## Cloudflare: first deployment and local/CI commands
+
+Create/select the D1 database and fill the account, database and address fields.
+Authenticate Wrangler through the platform-provided credential, a scoped API
+token or an existing operator login. Never put its value in Git or command args.
+The deployment credential needs Worker/version read and deployment access, D1
+migration access and route access when custom domains are configured.
+
+```sh
+npm run cf:deploy -- --dry-run
+npm run cf:deploy
+```
+
+The command validates inputs, builds/tests, applies unapplied D1 migrations and
+uploads code plus secrets in one deployment. Private deployment files are
+protected temporary files and removed on success or failure. No per-secret
+intermediate deployment is made. `web/wrangler.production.jsonc` is generated
+and ignored. `--dry-run` packages only; it does not inspect or modify remote
+resources, run remote migrations or prove live resource permissions.
+
+The deployed Worker retains non-secret key/target fingerprints. Later deployments
+check them before migrations or publication, then read deployment metadata back.
+Wrong keys, databases, hostnames or access settings stop deployment. Authentication
+failures never mean "create a new instance". For an older Worker without these
+fingerprints, verify and supply its original private profile, then run
+`npm run cf:deploy -- --adopt-existing` once. This explicit adoption cannot prove
+an old write-only secret matches; the operator must restore the known original.
+Subsequent deployments verify it automatically.
+
+## Cloudflare GitHub automatic builds
+
+Keep the existing GitHub connection and production branch. Configure Workers
+Builds once:
+
+- Root directory: `web`.
+- Build command: empty (the deploy command already runs the checks/build).
+- Deploy command: `npm run cf:deploy`.
+- Build variables: target account, database identifier/name, Worker name and the
+  same address/access settings used at first deployment.
+
+For normal code updates, omit the instance key and all bundle/APNs secrets from
+Build variables. The deployer reads the existing Worker metadata, verifies the
+target and preserves runtime secrets. New or incomplete Workers stop instead of
+inventing a key. A new Worker targeting a populated database also stops;
+recovery of a deleted Worker requires the original private profile and explicit
+`--adopt-existing`. To deliberately update private compatibility configuration,
+supply the complete private profile through an authorized deployment environment.
+Build variables and runtime Secrets are different scopes; changing one does not
+implicitly populate the other. Branch previews must use a separately initialized
+instance and database, not the production target.
+
+Other CI systems can run the same `npm run cf:deploy` command with a scoped
+platform credential. No second GitHub Actions workflow or permanent helper
+service is required.
+
+## Recovery, rotation and repeated execution
+
+Restore the database, its original profile and provider configuration, then use
+the normal deployment command. Repeated deployment may produce new platform
+version records; it must retain the instance key, resource bindings, encrypted
+sessions and existing business data. Pin the source commit and package lockfile;
+a remote bundle is additionally pinned by content digest.
+
+The explicit key-rotation utility remains separate:
+`node deploy/cloudflare/rotate-session-key.mjs <private-env-file> --yes`.
+It changes the private profile and invalidates encrypted sessions/resource
+handles. Ordinary deployment rejects the changed key. Publish the intended new key with `npm run cf:deploy -- <private-env-file>
+--rotate-key`. The target settings must still match; this flag only permits the
+explicit key change. Do not use rotation to repair missing configuration.
+Back up the old profile and database before such a migration.
+
+D1 migrations and Worker publication are not one transaction. A failed build
+performs no migration; a publication failure after migration may leave the schema
+advanced. Keep migrations compatible with the prior application and rerun the
+same deployment inputs. Code rollback does not roll back the database.
+
+Cloudflare refreshes registered Live Activities once per minute. On Node, run
+`npm run live-activities:refresh` from a scheduler with the existing API URL and
+instance key. APNs values stay on the runtime. Unchanged state is not sent again,
+and a terminal dryer state ends its registered activity. Paid signing/delivery
+requires separate verification.

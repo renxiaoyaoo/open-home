@@ -9,11 +9,18 @@ test("maps a running dryer to an expected completion without retaining provider 
     { code: "dryer.currentDryingProgramId", value: 43 },
     { code: "dryer.remainingRunningTime", value: 127 },
   ] }, new Date("2026-11-04T10:00:00Z"));
-  assert.deepEqual(snapshot, { event: "update", state: { title: "干衣机", state: "烘干中", detail: "大件烘", expectedEnd: new Date("2026-11-04T12:07:00Z") } });
+  assert.deepEqual(snapshot, { event: "update", state: { title: "干衣机", state: "烘干中", detail: "大件烘", progress: 1 - 127 / 150, startedAt: new Date("2026-11-04T09:37:00Z"), expectedEnd: new Date("2026-11-04T12:07:00Z") } });
 });
 
 test("ends a dryer activity at a terminal device state", () => {
   assert.equal(dryerLiveActivity({ "dryer.power": 0, "dryer.workStatus": 6 }).event, "end");
+  for (const status of [1, 5, 6, 7]) assert.equal(dryerLiveActivity({ "dryer.power": 1, "dryer.workStatus": status }).event, "end");
+  for (const status of [3, 4, 8, 9]) {
+    const paused = dryerLiveActivity({ "dryer.power": 1, "dryer.workStatus": status, "dryer.remainingRunningTime": 30 });
+    assert.equal(paused.event, "update");
+    assert.equal(paused.state.expectedEnd, null);
+    assert.equal(paused.state.startedAt, null);
+  }
 });
 
 test("maps the real-time vehicle status to a compact activity", () => {

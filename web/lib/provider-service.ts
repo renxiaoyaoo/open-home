@@ -1,5 +1,5 @@
 import { loadCentralSession, persistCentralSession, saveCentralSession, type CentralSession } from "./central.ts";
-import { communityCodes, communityIds, communityNames, dedupeDoors, deviceId, encryptMobile, isSuccess, loginCredential, normalizeDoors, providerPost, upstreamMessage } from "./provider.ts";
+import { communityCodes, communityIds, communityNames, entranceDoorIds, dedupeDoors, deviceId, encryptMobile, isSuccess, loginCredential, normalizeDoors, providerPost, upstreamMessage } from "./provider.ts";
 import { accessRoute } from "./provider-bundle.ts";
 import { personalDisplayName } from "./account-name.ts";
 
@@ -27,8 +27,10 @@ export async function centralDoors(accountId: string) {
     const featuredOrder = new Map(featured.map((door, index) => [`${door.communityId}:${door.doorControlId}`, index]));
     const all = await providerPost("mobile", accessRoute("allItems"), { communityId }, { ...options, encoding: "multipart" });
     if (!isSuccess(all)) throw new Error(upstreamMessage(all, "门禁查询失败"));
+    const entrances = entranceDoorIds(all.data);
     doors.push(...normalizeDoors(all.data, communityId, codes.get(communityId), names.get(communityId)).map((door) => ({
       ...door,
+      canAggregate: entrances.has(door.doorControlId),
       selected: featuredIds.has(`${door.communityId}:${door.doorControlId}`),
       providerOrder: featuredOrder.get(`${door.communityId}:${door.doorControlId}`),
     })));

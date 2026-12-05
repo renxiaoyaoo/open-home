@@ -41,7 +41,7 @@ enum ActivationError: LocalizedError {
         switch self {
         case .invalidCode: "请输入 8 位激活码"
         case .invalidAddress: "OpenHome 地址无效"
-        case .invalidResponse: "服务器没有返回 OpenHome 激活数据，请重新生成连接链接"
+        case .invalidResponse: "连接数据无效，请重新生成链接"
         case .rejected(let message): message ?? "激活码无效或已过期"
         }
     }

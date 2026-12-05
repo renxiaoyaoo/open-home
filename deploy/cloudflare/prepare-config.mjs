@@ -1,6 +1,7 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { realpathSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { digest, readProfile, validateKey } from "../config.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const hostnamePattern = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
@@ -26,18 +27,41 @@ export function publicAPIURL(environment = process.env) {
   return url.toString().replace(/\/$/, "");
 }
 
+export function targetFingerprint(environment) {
+  return digest(JSON.stringify({
+    account: environment.CLOUDFLARE_ACCOUNT_ID,
+    worker: environment.OPENHOME_CF_WORKER_NAME || "open-home",
+    database: environment.OPENHOME_CF_DATABASE_ID,
+    databaseName: environment.OPENHOME_CF_DATABASE_NAME || "open-home",
+    routes: cloudflareRoutes(environment).map((route) => route.pattern.toLowerCase()).sort(),
+    api: publicAPIURL(environment),
+    access: environment.OPENHOME_ACCESS_ENABLED === "1",
+    identityHeader: environment.OPENHOME_BROWSER_IDENTITY_HEADER || "cf-access-jwt-assertion",
+  }));
+}
+
 export function prepareConfiguration(environment = process.env) {
   const databaseId = environment.OPENHOME_CF_DATABASE_ID;
   const databaseName = environment.OPENHOME_CF_DATABASE_NAME || "open-home";
   const apiEnabled = environment.OPENHOME_ACCESS_ENABLED === "1" ? "1" : "0";
-  if (!databaseId) throw new Error("Set OPENHOME_CF_DATABASE_ID in the private deployment environment");
+  if (!/^[a-f0-9]{32}$/i.test(environment.CLOUDFLARE_ACCOUNT_ID || "")) throw new Error("Set CLOUDFLARE_ACCOUNT_ID to select the deployment account");
+  if (!/^[a-f0-9-]{36}$/i.test(databaseId || "")) throw new Error("Set OPENHOME_CF_DATABASE_ID from the target D1 database");
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(environment.OPENHOME_CF_WORKER_NAME || "open-home")) throw new Error("Invalid Worker name");
+  if (!/^[a-zA-Z0-9_-]+$/.test(databaseName)) throw new Error("Invalid database name");
+  const fingerprint = environment.OPENHOME_SESSION_ENCRYPTION_KEY ? digest(validateKey(environment.OPENHOME_SESSION_ENCRYPTION_KEY)) : environment.OPENHOME_DEPLOYMENT_KEY_SHA256 || "";
   const routes = cloudflareRoutes(environment);
   const apiURL = publicAPIURL(environment);
+  if (apiEnabled === "1" && !apiURL) throw new Error("Set the public native API URL when API access is enabled");
   const routeConfiguration = routes.length ? `"routes": ${JSON.stringify(routes)},` : "";
   const template = readFileSync(resolve(root, "wrangler.template.jsonc"), "utf8");
   writeFileSync(
     resolve(root, "../../web/wrangler.production.jsonc"),
     template
+      .replace("__ACCOUNT_ID__", environment.CLOUDFLARE_ACCOUNT_ID)
+      .replace("__WORKER_NAME__", environment.OPENHOME_CF_WORKER_NAME || "open-home")
+      .replace("__KEY_SHA256__", fingerprint)
+      .replace("__TARGET_SHA256__", targetFingerprint(environment))
+      .replace("__IDENTITY_HEADER__", JSON.stringify(environment.OPENHOME_BROWSER_IDENTITY_HEADER || "cf-access-jwt-assertion"))
       .replace("__DATABASE_ID__", databaseId)
       .replace("__DATABASE_NAME__", databaseName)
       .replace("__API_ENABLED__", apiEnabled)
@@ -47,4 +71,4 @@ export function prepareConfiguration(environment = process.env) {
   );
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) prepareConfiguration();
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) prepareConfiguration(readProfile());

@@ -1,11 +1,52 @@
 openapi: 3.1.0
 info:
   title: OpenHome API
-  version: 1.1.0
+  version: 1.4.0
   description: Provider-neutral APIs backed by encrypted provider-scoped server sessions.
 servers: [{ url: "https://your-open-home.example/api/v1" }]
 security: [{ deviceToken: [] }, { accessBoundary: [] }]
 paths:
+  /guest-grants:
+    get: { summary: List temporary delivery grants without share secrets, responses: { "200": { description: Most recent 100 grants with per-door remaining allowances } } }
+    post:
+      summary: Create a multi-door grant or regenerate a prior configuration
+      description: New grants accept doors and durationMinutes (60, 90, 120, 150 or 180; default 90). Pass templateGrantId instead of doors to reuse a previous grant's doors, entrance grouping and duration. Every creation revalidates current access and issues an independent token, expiry and the selected per-door quotas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                doors:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, entrance]
+                    properties:
+                      id: { type: string }
+                      entrance: { type: boolean, description: Group opening is permitted only when the current door capability canAggregate is true }
+                      maxUses: { type: integer, minimum: 1, maximum: 5, default: 2 }
+                durationMinutes: { type: integer, enum: [60, 90, 120, 150, 180] }
+                templateGrantId: { type: string }
+      responses: { "200": { description: Grant and its one-time-displayed share URL whose secret is in the fragment }, "400": { description: Invalid selection } }
+  /guest-grants/{grantId}:
+    get: { summary: Copy the same active link again as an authenticated owner, parameters: [{ $ref: "#/components/parameters/grantId" }], responses: { "200": { description: The existing shareURL }, "410": { description: Link is no longer copyable } } }
+    delete: { summary: Revoke a grant before its expiry, parameters: [{ $ref: "#/components/parameters/grantId" }], responses: { "200": { description: Revoked grant } } }
+  /guest-grants/{grantId}/audit:
+    get: { summary: Read creation, revocation and per-door attempt audit events and allowance changes, parameters: [{ $ref: "#/components/parameters/grantId" }], responses: { "200": { description: Audit events without share secrets or provider credentials } } }
+  /guest-access:
+    get: { summary: Read a guest grant without opening doors or consuming allowances, security: [{ guestToken: [] }], responses: { "200": { description: Minimal available controls without expiry, quotas, community metadata or aggregated door identities }, "401": { description: Invalid guest token } } }
+  /guest-access/visit:
+    get: { summary: Public self-contained guest page; share token belongs in the URL fragment, security: [], responses: { "200": { description: HTML page with no-store and no-referrer policies } } }
+  /guest-access/open:
+    post:
+      summary: Explicitly open one authorized door or all selected entrance gates
+      description: The operation key is required and deduplicated per grant and door across instances. Pending and unknown outcomes retain quota; explicit rejection releases it. No automatic retry or claim of physical opening is made.
+      security: [{ guestToken: [] }]
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 16, maxLength: 80, pattern: "^[A-Za-z0-9_-]+$" } }]
+      requestBody: { required: true, content: { application/json: { schema: { oneOf: [{ type: object, required: [entrance], properties: { entrance: { const: true } } }, { type: object, required: [doorId], properties: { doorId: { type: string } } }] } } } }
+      responses: { "200": { description: Minimal updated controls and a truthful overall result without exposing owner configuration }, "401": { description: Invalid guest token }, "403": { description: Door outside grant scope } }
   /client/activation-codes:
     post: { summary: Create a short-lived single-use activation link and human-readable code, security: [{ administratorToken: [] }], responses: { "200": { description: Activation link, code, API address, and expiry } } }
   /client/activate:
@@ -95,10 +136,12 @@ paths:
     get: { summary: Read normalized vehicle status and energy data, parameters: [{ $ref: "#/components/parameters/vehicleId" }], responses: { "200": { description: Vehicle snapshot } } }
 components:
   securitySchemes:
+    guestToken: { type: http, scheme: bearer, description: Random temporary grant capability; never a device or provider token. }
     accessBoundary: { type: apiKey, in: cookie, name: CF_Authorization, description: Deployment access boundary; an equivalent mechanism may be used. }
     deviceToken: { type: http, scheme: bearer, description: Revocable OpenHome client device token. }
     administratorToken: { type: http, scheme: bearer, description: Deployment-owned administrator token used only to issue activation packages. }
   parameters:
+    grantId: { name: grantId, in: path, required: true, schema: { type: string, format: uuid } }
     accountHandle: { name: accountHandle, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$" } }
     doorHandle: { name: doorHandle, in: path, required: true, description: Short-lived opaque action handle returned with the stable door id, schema: { type: string, maxLength: 1024 } }
     homeId: { name: homeId, in: query, required: true, schema: { type: string } }

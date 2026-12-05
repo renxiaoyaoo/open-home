@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 type AccessRoute = "login" | "profile" | "communities" | "homeItems" | "allItems" | "sortItems" | "operate" | "sms";
 type DeviceRoute = "sms" | "login" | "refresh" | "homes" | "devices" | "templateMap" | "templateGet" | "properties" | "action";
 type LockRoute = "loginToken" | "login" | "devices" | "detail" | "securityLogs" | "operationLogs" | "temporaryPasswordCount" | "temporaryPasswordCreate" | "users" | "thumbnail";
@@ -61,6 +63,7 @@ export type ProviderBundle = {
 };
 
 let source = "";
+let sourceFile = "";
 let cached: ProviderBundle | undefined;
 
 function hasStrings(value: unknown, keys: readonly string[]) {
@@ -83,9 +86,12 @@ export function isProviderBundle(value: unknown): value is ProviderBundle {
 
 export function providerBundle(): ProviderBundle {
   const partCount = Number.parseInt(process.env.OPENHOME_PROVIDER_BUNDLE_PART_COUNT || "0", 10);
+  const file = process.env.OPENHOME_PROVIDER_BUNDLE_FILE || "";
+  if (partCount === 0 && !process.env.OPENHOME_PROVIDER_BUNDLE && file && file === sourceFile && cached) return cached;
+  if (partCount === 0 && process.env.OPENHOME_PROVIDER_BUNDLE && file) throw new Error("Choose either inline provider configuration or a private file");
   const value = partCount > 0 && partCount <= 32
     ? Array.from({ length: partCount }, (_, index) => process.env[`OPENHOME_PROVIDER_BUNDLE_PART_${index}`] || "").join("")
-    : process.env.OPENHOME_PROVIDER_BUNDLE?.trim() || "";
+    : process.env.OPENHOME_PROVIDER_BUNDLE?.trim() || (process.env.OPENHOME_PROVIDER_BUNDLE_FILE ? readFileSync(process.env.OPENHOME_PROVIDER_BUNDLE_FILE, "utf8") : "");
   if (!value) throw new Error("Provider bundle is not configured");
   if (value === source && cached) return cached;
   let parsed: unknown;
@@ -94,7 +100,7 @@ export function providerBundle(): ProviderBundle {
     throw new Error("Provider bundle schema is unsupported");
   }
   const bundle = parsed;
-  source = value; cached = bundle; return bundle;
+  source = value; sourceFile = partCount === 0 && !process.env.OPENHOME_PROVIDER_BUNDLE ? file : ""; cached = bundle; return bundle;
 }
 
 export function accessRoute(name: AccessRoute) {

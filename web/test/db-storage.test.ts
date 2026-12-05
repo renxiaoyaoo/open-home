@@ -14,7 +14,7 @@ test("center storage contains provider sessions and client device identities", a
     const { loadProviderSession, persistProviderSession, publicAccounts, refreshProviderSession, saveProviderSession } = await import("../lib/central.ts");
     const db = await getDb();
     const rows = await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all<{ name: string }>();
-    assert.deepEqual(rows.results.map((row) => row.name), ["accounts", "activation_codes", "client_devices", "live_activities", "provider_leases", "sessions"]);
+    assert.deepEqual(rows.results.map((row) => row.name), ["accounts", "activation_codes", "client_devices", "guest_attempts", "guest_grants", "live_activities", "provider_leases", "sessions"]);
     await saveProviderSession("opendevice", "od-test", "13800138000", "Appliance", { accessToken: "device-token" });
     await saveProviderSession("openlock", "ol-test", "13800138000", "Lock", { token: "lock-token" });
     assert.deepEqual((await loadProviderSession<{ accessToken: string }>("opendevice")).session, { accessToken: "device-token" });

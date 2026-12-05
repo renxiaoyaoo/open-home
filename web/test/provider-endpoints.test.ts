@@ -488,12 +488,18 @@ test("builds the exact open-door payload and rejects invalid ids", () => {
 });
 
 test("projects an opaque public door without account or upstream identifiers", () => {
-  const value = publicDoor({ id: "stable-door", handle: "temporary-handle", name: "东门", communityName: "测试小区", passwordSupported: true, selected: true, refreshedAt: 1 });
-  assert.deepEqual(value, { id: "stable-door", handle: "temporary-handle", name: "东门", communityName: "测试小区", passwordSupported: true, selected: true, refreshedAt: 1 });
-  assert.deepEqual(Object.keys(value || {}).sort(), ["communityName", "handle", "id", "name", "passwordSupported", "refreshedAt", "selected"]);
+  const value = publicDoor({ id: "stable-door", handle: "temporary-handle", name: "东门", communityName: "测试小区", passwordSupported: true, selected: true, canAggregate: true, refreshedAt: 1 });
+  assert.deepEqual(value, { id: "stable-door", handle: "temporary-handle", name: "东门", communityName: "测试小区", passwordSupported: true, selected: true, canAggregate: true, refreshedAt: 1 });
+  assert.deepEqual(Object.keys(value || {}).sort(), ["canAggregate", "communityName", "handle", "id", "name", "passwordSupported", "refreshedAt", "selected"]);
 });
 
 test("extracts a bounded account username from personal info", () => {
   assert.equal(personalDisplayName({ data: { userInfo: { nickName: "  小明  " } } }), "小明");
   assert.equal(personalDisplayName({ data: { unknown: true } }), null);
+});
+
+test("aggregation eligibility comes only from exclusive formal entrance classification", async () => {
+  const { entranceDoorIds } = await import("../lib/provider.ts");
+  assert.deepEqual([...entranceDoorIds({ gateDoorList: [1, 2, 3], buildingDoorList: [2], customDoorList: [3] })], [1]);
+  assert.deepEqual([...entranceDoorIds({ doors: [{ doorControlId: 4, name: "小区大门" }] })], []);
 });

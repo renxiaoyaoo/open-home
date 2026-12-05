@@ -18,7 +18,7 @@ export async function refreshPublicDoors() {
   const refreshedAt = Date.now();
   const doors = results.flatMap((result) => result.status === "fulfilled" ? result.value.doors.map((door) => ({ value: publicDoor({
     id: createDoorId(result.value.accountId, door), handle: createDoorHandle(result.value.accountId, door), name: door.name, communityName: door.communityName ?? null,
-    passwordSupported: Boolean(door.passwordSupported), selected: Boolean(door.selected), refreshedAt,
+    passwordSupported: Boolean(door.passwordSupported), selected: Boolean(door.selected), canAggregate: Boolean(door.canAggregate), refreshedAt,
   }), providerOrder: door.providerOrder ?? Number.MAX_SAFE_INTEGER })) : [])
     .sort((left, right) => Number(right.value.selected) - Number(left.value.selected) || left.providerOrder - right.providerOrder || left.value.name.localeCompare(right.value.name, "zh-CN"))
     .map((item) => item.value);
@@ -30,7 +30,7 @@ async function performOpen(handle: string): Promise<OpenResult> {
   const payload = await providerPost("mobile", accessRoute("operate"), openDoorBody(door.doorControlId, door.communityId), { sessionId: session.sessionId, signingToken: session.signingToken, openId: session.openId, signing: "mobile-body", encoding: "query", context: session.context });
   await persistCentralSession(door.accountId, session);
   const ok = isSuccess(payload);
-  return { ok, message: upstreamMessage(payload, ok ? "开门请求成功" : "开门失败") };
+  return { ok, message: ok ? "已开门" : upstreamMessage(payload, "开门失败") };
 }
 
 export async function openPublicDoor(handle: string, idempotencyKey: string) {

@@ -16,7 +16,11 @@ test("builds the default-Codable ActivityKit state and APNs request", () => {
   const now = new Date("2026-11-04T10:00:00Z");
   const expectedEnd = new Date("2026-11-04T12:07:00Z");
   const payload = liveActivityPayload({ title: "Dryer", state: "Running", detail: "Bedding", expectedEnd }, "update", now);
-  assert.deepEqual(payload, { aps: { timestamp: 1_793_786_400, event: "update", "content-state": { title: "Dryer", state: "Running", detail: "Bedding", progress: null, expectedEnd: 815_486_820 }, "stale-date": 1_793_794_020 } });
+  assert.deepEqual(payload, { aps: { timestamp: 1_793_786_400, event: "update", "content-state": { title: "Dryer", state: "Running", detail: "Bedding", progress: null, startedAt: null, expectedEnd: 815_486_820 }, "stale-date": 1_793_794_020 } });
+  const ended = liveActivityPayload({ title: "Dryer", state: "Finished" }, "end", now);
+  assert.equal(ended.aps["dismissal-date"], Math.floor(now.getTime() / 1000));
+  const timed = liveActivityPayload({ title: "Dryer", state: "Running", expectedEnd, startedAt: now }, "update", now);
+  assert.equal((timed.aps["content-state"] as Record<string, unknown>).startedAt, now.getTime() / 1000 - 978_307_200);
   const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const request = apnsLiveActivityRequest({ keyId: "ABC123DEFG", teamId: "DEF123GHIJ", bundleId: "org.example.openhome", privateKey: privateKey.export({ format: "pem", type: "pkcs8" }).toString() }, "sandbox", "ab".repeat(32), { title: "Car", state: "Driving" }, "update", 10, now);
   assert.equal(request.url, `https://api.sandbox.push.apple.com/3/device/${"ab".repeat(32)}`);

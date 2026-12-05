@@ -46,3 +46,66 @@ xcodebuild -project OpenHome.xcodeproj \
   DEVELOPMENT_TEAM="$IOS_DEVELOPMENT_TEAM" \
   -allowProvisioningUpdates build
 ```
+
+## Isolated gate UI integration test
+
+The `OpenHome UI Tests` scheme exercises activation, visible opening feedback,
+multi-door temporary-gate creation, per-door quotas, repeat copying,
+entrance grouping, expiry/revocation and activity disclosure.
+It requires a dedicated, initially unconfigured simulator. It refuses to open
+doors unless its loopback activation has been consumed; never point it at a real
+deployment or a simulator carrying user connections.
+
+Build and start the tracked fake environment in one terminal:
+
+```sh
+cd web
+npm run build:node
+npm run test:ui-server
+```
+
+The fixture uses temporary state and a snapshot of generated build products,
+binds only to loopback, and does not load real provider profiles. Its default
+Web/test API is `http://127.0.0.1:4200/api/v1`. A different base port can be
+selected with `OPENHOME_UI_FIXTURE_PORT`. Gate and grant requests traverse the
+real application routes and storage; other modules use presentation fixtures.
+
+From the repository root, choose an available simulator with the standard
+`IOS_TEST_DESTINATION` argument and load the Team from private configuration:
+
+```sh
+xcodebuild -project ios/OpenHome.xcodeproj -scheme "OpenHome UI Tests" \
+  -destination "$IOS_TEST_DESTINATION" \
+  DEVELOPMENT_TEAM="$IOS_DEVELOPMENT_TEAM" CODE_SIGN_IDENTITY=- \
+  OPENHOME_UI_FIXTURE_URL=http://127.0.0.1:4200/api/v1 test
+```
+
+Use normal simulator signing: an unsigned build may compile successfully but
+cannot exercise Keychain-backed activation. A skipped fixture test is not a
+passed integration test. Inspect the retained XCTest screenshots and runtime
+results before delivery; this fixture does not verify physical opening or
+current provider favorite policy.
+
+## Dryer Live Activity
+
+Foreground monitoring shares the dryer's view model across the app, so a run
+started in another client appears without opening the dryer tab. Activities are
+recovered from ActivityKit by resource identity; idle, finished, fault and off
+states dismiss them immediately, including after relaunch. Progress and finish
+time are estimates from the selected program and reported remaining minutes.
+The progress bar and overlaid percentage use the same reported-state estimate
+and update together. Activities show estimated finish time to the minute, with
+no seconds countdown. Tapping an activity opens its module.
+
+Free only synchronizes while the app can execute. It cannot receive APNs events
+while closed. Full retains remote update/end support; remote push-to-start is
+not implemented, and paid signing/delivery remains unverified on a Personal Team.
+
+## Unlock sound
+
+`OpenHome/Resources/unlock-click.wav` contains the user-selected unlock sample,
+converted to mono 16-bit PCM at 22.05 kHz without trimming or changing its speed.
+Both clients bundle this same sample and play it only after confirmed success.
+The browser copy lives under `web/public/api/v1/guest-access/`; the asset test
+checks that both copies match and contain audible PCM samples. Native playback
+mixes with other audio and releases its audio session when the sample finishes.

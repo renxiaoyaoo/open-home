@@ -1,0 +1,1 @@
+ALTER TABLE `guest_grants` ADD `encrypted_token` text;
