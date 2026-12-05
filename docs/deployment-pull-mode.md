@@ -1,6 +1,6 @@
 # 自動部署：拉取模式（設計）
 
-> 狀態：本文件記錄 agent-tasks#23 的修訂版設計（拉取模式）。本回單僅更新設計，不啟用生產。生產拉取、分支保護與 Cloudflare 控制台設定屬於後續操作者步驟，見「待辦」。
+> 狀態：本文件記錄 agent-tasks#23 的修訂版設計（拉取模式）。本回單僅更新設計，不啟用生產。生產拉取與 Cloudflare 控制台設定屬於後續操作者步驟，見「待辦」；`main` 分支保護已設定並核實。
 >
 > 範圍：本設計只覆蓋 `main` 的自動部署拉取模式，不合併、不涉及任何 feature 分支。
 
@@ -25,7 +25,7 @@
 （基線 `main@9bd2288`，2026-12-05 核實）
 
 - 門禁：`.github/workflows/ci.yml` 觸發 `push` 與 `pull_request`；`web` 任務依序執行 `npm ci`、`npm test`、`npm run lint`、`npm run build:node`、`npm run build`，涵蓋測試、Lint、Node 構建與 Worker 構建。基線提交的 CI 結果為成功。
-- 分支保護：`main` 目前未設定分支保護，必過檢查尚未設定（需管理員操作，見「待辦」）。
+- 分支保護：`main` 已設定分支保護，必過檢查為 `web`（strict；不要求 PR 審查），2026-12-05 唯讀核實。
 - 手動部署與舊 GitHub token / Environment 予以保留（`npm run cf:deploy`、`deploy/cloudflare/deploy.sh` 仍可用）；本設計不新增 deploy workflow。
 
 ## 門禁（GitHub）
@@ -63,7 +63,7 @@
 
 ## 待辦（操作者步驟）
 
-1. 倉庫管理員或 Ren：設定 `main` 分支保護，必過檢查為 `web`。
+1. ~~倉庫管理員或 Ren：設定 `main` 分支保護，必過檢查為 `web`。~~ 已完成（2026-12-05 核實：required_status_checks 含 `web`，strict）。
 2. Cloudflare 控制台：設定 Workers Builds（生產跟 `main`）與獨立預覽，核實預覽資源隔離（獨立 Worker、D1、測試配置；無生產域名、Cron、APNs、憑據）。
 3. 部署前核實 Builds token 的 D1 權限；僅在確需遷移且缺權限時補 D1 Edit。
 4. 驗收：同一 PR SHA 先過 GitHub CI 與獨立預覽，確認資源隔離；獲批後一次 `main` 合併觸發生產拉取，檢查成功才遷移與部署。
