@@ -1,7 +1,7 @@
-import { realpathSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { digest, readProfile, validateKey } from "../config.mjs";
+import { digest, validateKey } from "../config.mjs";
 import { publicGuestURL } from "../../web/lib/guest-origin.ts";
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -73,5 +73,3 @@ export function prepareConfiguration(environment = process.env) {
       .replace("__ROUTES__", routeConfiguration),
   );
 }
-
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) prepareConfiguration(readProfile());
