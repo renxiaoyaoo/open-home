@@ -3,11 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Copy, KeyRound, List, LoaderCircle, LockKeyholeOpen, LogOut, Plus, RefreshCw, Smartphone, Star, X } from "lucide-react";
 import { useFeatureActivation } from "./use-feature-activation";
+import { GuestAccessManager } from "./guest-access-manager";
+import { OperationNotice, type Notice } from "./operation-notice";
+import { prepareUnlockFeedback } from "../lib/browser-unlock-feedback";
+import { ResourceLoading } from "./resource-state";
 
-type Door = { id: string; handle: string; name: string; communityName?: string | null; passwordSupported?: boolean; selected: boolean; refreshedAt: number };
+type Door = { id: string; handle: string; name: string; communityName?: string | null; passwordSupported?: boolean; selected: boolean; canAggregate: boolean; refreshedAt: number };
 type Account = { id: string; username: string };
 type DoorPassword = { value: string; validUntil: number };
-type Toast = { text: string; kind: "success" | "error" | "info" };
+type Toast = Notice;
 type ApiResult<T = unknown> = { ok: boolean; message?: string; data?: T; meta?: { failedAccountCount?: number; expiredAccountCount?: number } };
 
 function groupedDoors(doors: Door[]) {
@@ -36,6 +40,7 @@ export function DoorApp({ activeByDefault = true }: { activeByDefault?: boolean 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [doors, setDoors] = useState<Door[]>([]);
   const [manageDoors, setManageDoors] = useState(false);
+  const [sharingAccess, setSharingAccess] = useState(false);
   const [busy, setBusy] = useState<"sms" | "login" | "doors" | string | null>(null);
   const [countdown, setCountdown] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -68,7 +73,7 @@ export function DoorApp({ activeByDefault = true }: { activeByDefault?: boolean 
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 2600);
+    const timer = window.setTimeout(() => setToast(null), toast.prominent || toast.kind === "error" ? 6000 : 3500);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -78,12 +83,12 @@ export function DoorApp({ activeByDefault = true }: { activeByDefault?: boolean 
     try {
       const result = await request<Door[]>("/api/v1/doors");
       setDoors(result.data || []); setLoggedIn(true);
-      if (result.meta?.expiredAccountCount) notify(`${result.meta.expiredAccountCount} 个账号需要重新登录`, "error");
+      if (result.meta?.expiredAccountCount) notify(`${result.meta.expiredAccountCount} 个请重新登录`, "error");
       else if (result.meta?.failedAccountCount) notify(`${result.meta.failedAccountCount} 个账号刷新失败`, "error");
       else if (!result.data?.length) notify("没有可用门禁");
       else if (result.message) notify(result.message);
     } catch (error) {
-      if (error instanceof Error && "status" in error && error.status === 401) notify("账号需要重新登录", "error");
+      if (error instanceof Error && "status" in error && error.status === 401) notify("请重新登录", "error");
       else notify(error instanceof Error ? error.message : "门禁加载失败", "error");
     } finally { setBusy(null); }
   }, [notify]);
@@ -142,18 +147,17 @@ export function DoorApp({ activeByDefault = true }: { activeByDefault?: boolean 
 
   async function openDoor(door: Door) {
     if (openingRef.current) return;
-    const playSuccess = prepareUnlockFeedback();
+    const feedback = prepareUnlockFeedback();
     openingRef.current = true; setBusy(door.id);
+    setToast(null);
     try {
-      const result = await request(`/api/v1/doors/${door.handle}/open`, { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() } });
-      playSuccess();
-      navigator.vibrate?.([45, 35, 70]);
-      notify(result.message || `${door.name} 已开门`, "success");
+      await request(`/api/v1/doors/${door.handle}/open`, { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() } });
+      feedback.success();
+      setToast({ text: "已开门", kind: "success", prominent: true });
     } catch (error) {
-      navigator.vibrate?.([90, 45, 90]);
-      if (error instanceof Error && "status" in error && error.status === 401) notify("账号需要重新登录", "error");
-      else notify(error instanceof Error ? error.message : "开门失败", "error");
-    } finally { openingRef.current = false; setBusy(null); }
+      feedback.failure();
+      setToast({ text: error instanceof Error && "status" in error && error.status === 401 ? "请重新登录" : error instanceof Error ? error.message : "开门失败", kind: "error", prominent: true });
+    } finally { feedback.dispose(); openingRef.current = false; setBusy(null); }
   }
 
   function toggleDoor(door: Door) {
@@ -169,7 +173,7 @@ export function DoorApp({ activeByDefault = true }: { activeByDefault?: boolean 
         const applied = result.data?.find((item) => item.id === door.id)?.selected === selected;
         notify(result.message || "常用门禁已更新", applied ? "success" : "info");
       } catch (error) {
-        if (error instanceof Error && "status" in error && error.status === 401) notify("账号需要重新登录", "error");
+        if (error instanceof Error && "status" in error && error.status === 401) notify("请重新登录", "error");
         else notify(error instanceof Error ? error.message : "保存失败", "error");
       } finally {
         savingDoorIdsRef.current.delete(door.id);
@@ -192,7 +196,7 @@ export function DoorApp({ activeByDefault = true }: { activeByDefault?: boolean 
       const next = { value: result.data.password, validUntil: Date.parse(result.data.validUntil) };
       setPasswords((value) => ({ ...value, [door.id]: next }));
       await navigator.clipboard?.writeText(next.value);
-      notify("密码已复制", "success");
+      notify("已复制", "success");
     } catch (error) { notify(error instanceof Error ? error.message : "获取密码失败", "error"); }
     finally { setBusy(null); }
   }
@@ -211,10 +215,10 @@ export function DoorApp({ activeByDefault = true }: { activeByDefault?: boolean 
 
   return (
     <main className="min-h-screen bg-[#f7f6f2] px-4 py-6 text-[#2d2d2a] sm:py-10">
-      {toast && <div role="status" className={`app-toast flex items-center gap-2 ${toast.kind === "error" ? "border-[#a84935] bg-[#a84935] text-white" : toast.kind === "success" ? "border-[#4f765d] bg-[#4f765d] text-white" : "border-[#dfc5b9] text-[#7d4938]"}`}>{toast.kind === "success" && <LockKeyholeOpen size={17} />}{toast.text}</div>}
+      {toast && <OperationNotice notice={toast} />}
 
       <section className="mx-auto w-full max-w-[520px]">
-        {!initialized ? <div className="grid h-64 place-items-center"><LoaderCircle className="animate-spin text-[#526277]" size={26} /></div> : !loggedIn || showLogin ? (
+        {!initialized ? <ResourceLoading label="加载中…" /> : !loggedIn || showLogin ? (
           <form onSubmit={(event) => event.preventDefault()} className="rounded-[18px] border border-[#dedbd3] bg-[#fbfaf7] p-6 sm:p-8">
             <div className="mb-8"><div className="mb-5 grid h-10 w-10 place-items-center rounded-[10px] bg-[#f0ebe5] text-[#9a5a45]"><Smartphone size={19} /></div><h2 className="font-display text-[30px] font-medium tracking-[-.035em] text-[#2d2d2a]">{loggedIn ? "添加账号" : "登录"}</h2><p className="mt-2 text-sm text-[#77736b]">{loggedIn ? "连接另一个门禁账号" : "使用短信验证码登录"}</p></div>
             <div className="space-y-3">
@@ -250,29 +254,9 @@ export function DoorApp({ activeByDefault = true }: { activeByDefault?: boolean 
         )}
       </section>
 
+      {loggedIn && doors.length > 0 && <div className="mx-auto mt-5 max-w-[520px]"><button className="secondary-button w-full" onClick={() => setSharingAccess(true)}>临时门禁</button></div>}
+      {sharingAccess && <GuestAccessManager doors={doors} onClose={() => setSharingAccess(false)} />}
       {logoutTarget && <div className="fixed inset-0 z-40 grid place-items-center bg-[#2d2d2a]/35 p-5 backdrop-blur-sm" onMouseDown={(event) => { if (event.currentTarget === event.target) setLogoutTarget(null); }}><section role="dialog" aria-modal="true" aria-labelledby="logout-title" className="w-full max-w-[340px] rounded-[18px] border border-[#dedbd3] bg-[#fbfaf7] p-5 shadow-[0_24px_70px_rgba(45,45,42,.16)]"><div className="flex items-start justify-between"><h2 id="logout-title" className="font-display mt-1 text-[22px] font-medium tracking-[-.03em]">退出账号？</h2><button onClick={() => setLogoutTarget(null)} aria-label="取消退出" className="grid h-9 w-9 place-items-center rounded-[9px] bg-[#eeeae3] text-[#77736b]"><X size={18} /></button></div><p className="mt-3 truncate text-sm text-[#77736b]">{logoutTarget.username}</p><div className="mt-6 grid grid-cols-2 gap-2.5"><button onClick={() => setLogoutTarget(null)} className="h-12 rounded-[10px] bg-[#eeeae3] text-sm font-medium text-[#56534d]">取消</button><button onClick={() => logoutAccount(logoutTarget)} disabled={busy !== null} className="h-12 rounded-[10px] bg-[#d97757] text-sm font-semibold text-white disabled:opacity-50">{busy === `logout:${logoutTarget.id}` ? <LoaderCircle className="mx-auto animate-spin" size={18} /> : "确认退出"}</button></div></section></div>}
     </main>
   );
-}
-
-function prepareUnlockFeedback() {
-  if (typeof AudioContext === "undefined") return () => undefined;
-  const context = new AudioContext();
-  void context.resume();
-  return () => {
-    const now = context.currentTime;
-    for (const [frequency, offset] of [[660, 0], [880, 0.09]] as const) {
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      oscillator.frequency.value = frequency;
-      oscillator.type = "sine";
-      gain.gain.setValueAtTime(0.0001, now + offset);
-      gain.gain.exponentialRampToValueAtTime(0.14, now + offset + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.12);
-      oscillator.connect(gain).connect(context.destination);
-      oscillator.start(now + offset);
-      oscillator.stop(now + offset + 0.13);
-    }
-    window.setTimeout(() => void context.close(), 350);
-  };
 }

@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "access": {
+    "baseUrls": {
+      "mobile": "",
+      "app": "",
+      "gateway": ""
+    },
+    "credentials": {
+      "appId": "",
+      "appSecret": "",
+      "encryptionKey": "",
+      "signingKey": ""
+    },
+    "client": {
+      "version": "",
+      "channel": "",
+      "vendor": "",
+      "versionCode": "",
+      "platform": ""
+    },
+    "routes": {
+      "login": "",
+      "profile": "",
+      "communities": "",
+      "homeItems": "",
+      "allItems": "",
+      "sortItems": "",
+      "operate": "",
+      "sms": ""
+    },
+    "passwordModels": []
+  },
+  "device": {
+    "baseUrl": "",
+    "credentials": {
+      "appId": "",
+      "appKey": "",
+      "iotKey": "",
+      "hmacKey": "",
+      "deviceId": ""
+    },
+    "client": {
+      "version": "",
+      "secretVersion": "",
+      "platformId": "",
+      "clientType": "",
+      "language": "",
+      "source": "",
+      "module": ""
+    },
+    "routes": {
+      "sms": "",
+      "login": "",
+      "refresh": "",
+      "homes": "",
+      "devices": "",
+      "templateMap": "",
+      "templateGet": "",
+      "properties": "",
+      "action": ""
+    },
+    "properties": {
+      "program": "",
+      "power": ""
+    },
+    "actions": {
+      "start": "",
+      "pause": "",
+      "schedule": "",
+      "cancelSchedule": ""
+    }
+  }
+}

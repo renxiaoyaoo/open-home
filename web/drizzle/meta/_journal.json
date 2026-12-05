@@ -85,6 +85,20 @@
       "when": 1794679311917,
       "tag": "0011_tiny_molten_man",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1795871991474,
+      "tag": "0012_delivery_guest_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1795988624866,
+      "tag": "0013_guest_copy_link",
+      "breakpoints": true
     }
   ]
 }

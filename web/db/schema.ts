@@ -1,4 +1,5 @@
-import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const gateAccounts = sqliteTable("accounts", {
   id: text("id").primaryKey(),
@@ -53,3 +54,26 @@ export const liveActivities = sqliteTable("live_activities", {
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 }, (table) => [uniqueIndex("live_activities_device_resource").on(table.deviceId, table.provider, table.resourceId)]);
+
+export const guestGrants = sqliteTable("guest_grants", {
+  id: text("id").primaryKey(),
+  tokenHash: text("token_hash").notNull().unique(),
+  encryptedDoors: text("encrypted_doors").notNull(),
+  encryptedToken: text("encrypted_token"),
+  createdAt: integer("created_at").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+  revokedAt: integer("revoked_at"),
+});
+export const guestAttempts = sqliteTable("guest_attempts", {
+  id: text("id").primaryKey(),
+  grantId: text("grant_id").notNull().references(() => guestGrants.id),
+  doorId: text("door_id").notNull(),
+  requestKey: text("request_key").notNull(),
+  state: text("state", { enum: ["pending", "success", "failed", "unknown", "denied"] }).notNull(),
+  createdAt: integer("created_at").notNull(),
+  completedAt: integer("completed_at"),
+}, (table) => [
+  check("guest_attempts_state", sql`${table.state} IN ('pending','success','failed','unknown','denied')`),
+  uniqueIndex("guest_attempts_request").on(table.grantId, table.doorId, table.requestKey),
+  index("guest_attempts_allowance").on(table.grantId, table.doorId, table.state),
+]);

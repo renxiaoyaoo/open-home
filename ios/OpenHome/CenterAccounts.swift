@@ -159,17 +159,20 @@ struct CenterAccountManagementView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                if providers.count > 1 {
-                    Picker("模块", selection: $provider) {
-                        ForEach(providers, id: \.self) { Text(moduleName($0)).tag($0) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    if providers.count > 1 {
+                        Picker("模块", selection: $provider) {
+                            ForEach(providers, id: \.self) { Text(moduleName($0)).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
-                }
-                accountSection
-                if shouldShowLogin { loginSection }
-                if let message = model.message { Section { Text(message).foregroundStyle(.red) } }
+                    accountSection
+                    if shouldShowLogin { loginSection }
+                    if let message = model.message { OpenHomeNotice(message: message, kind: .error) }
+                }.padding(16)
             }
+            .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("账号管理")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
@@ -195,35 +198,44 @@ struct CenterAccountManagementView: View {
 
     @ViewBuilder private var accountSection: some View {
         if model.loadingProviders.contains(provider) {
-            Section { HStack { Spacer(); ProgressView(); Spacer() } }
+            ProgressView().frame(maxWidth: .infinity).padding()
         } else if !currentAccounts.isEmpty {
-            Section("已登录") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("已登录").font(.headline)
                 ForEach(currentAccounts) { account in
                     HStack {
                         Label(account.displayName, systemImage: moduleSymbol(provider))
                         Spacer()
-                        Button("退出", role: .destructive) { confirmingLogout = account }.disabled(model.isBusy)
-                    }
+                        Button("退出", role: .destructive) { confirmingLogout = account }.buttonStyle(.bordered).controlSize(.large).disabled(model.isBusy)
+                    }.padding(.vertical, 4)
                 }
-                if provider == .gate && !showingLogin { Button("添加账号", systemImage: "plus") { showingLogin = true } }
+                if provider == .gate && !showingLogin { Button("添加账号", systemImage: "plus") { showingLogin = true }.buttonStyle(.bordered).controlSize(.large) }
             }
         }
     }
 
     @ViewBuilder private var loginSection: some View {
-        Section(provider == .gate && !currentAccounts.isEmpty ? "添加账号" : "登录") {
-            TextField("手机号", text: $mobile).keyboardType(.phonePad).textContentType(.telephoneNumber)
+        VStack(alignment: .leading, spacing: 12) {
+            Text(provider == .gate && !currentAccounts.isEmpty ? "添加账号" : "登录").font(.headline)
+            TextField("手机号", text: $mobile)
+                .keyboardType(.phonePad).textContentType(.telephoneNumber)
+                .textFieldStyle(.roundedBorder).frame(minHeight: 44)
             if usesCode {
-                HStack {
-                    TextField("6 位验证码", text: $secret).keyboardType(.numberPad).textContentType(.oneTimeCode)
-                    Button("获取验证码") { Task { await requestCode() } }.disabled(model.isBusy || mobile.count != 11)
-                }
+                TextField("6 位验证码", text: $secret)
+                    .keyboardType(.numberPad).textContentType(.oneTimeCode)
+                    .textFieldStyle(.roundedBorder).frame(minHeight: 44)
+                Button("获取验证码") { Task { await requestCode() } }
+                    .buttonStyle(.bordered).controlSize(.large)
+                    .disabled(model.isBusy || mobile.count != 11)
             } else {
                 SecureField("密码", text: $secret).textContentType(.password)
+                    .textFieldStyle(.roundedBorder).frame(minHeight: 44)
             }
-            Button(model.isBusy ? "处理中…" : "登录") { Task { await signIn() } }
-                .frame(maxWidth: .infinity)
-                .disabled(model.isBusy || mobile.count != 11 || secret.isEmpty)
+            Button { Task { await signIn() } } label: {
+                HStack { if model.isBusy { ProgressView() }; Text("登录") }.frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent).controlSize(.large)
+            .disabled(model.isBusy || mobile.count != 11 || secret.isEmpty)
         }
     }
 

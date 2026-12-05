@@ -9,6 +9,7 @@ export type LiveActivityState = {
   detail?: string | null;
   progress?: number | null;
   expectedEnd?: Date | null;
+  startedAt?: Date | null;
 };
 
 export type APNsConfiguration = { keyId: string; teamId: string; bundleId: string; privateKey: string };
@@ -64,8 +65,9 @@ export function createAPNsProviderToken(configuration: Pick<APNsConfiguration, "
 }
 
 export function liveActivityPayload(state: LiveActivityState, event: "update" | "end" = "update", now = new Date()) {
-  const contentState: Record<string, unknown> = { title: state.title, state: state.state, detail: state.detail ?? null, progress: state.progress ?? null, expectedEnd: state.expectedEnd ? state.expectedEnd.getTime() / 1000 - APPLE_REFERENCE_DATE_OFFSET : null };
+  const contentState: Record<string, unknown> = { title: state.title, state: state.state, detail: state.detail ?? null, progress: state.progress ?? null, startedAt: state.startedAt ? state.startedAt.getTime() / 1000 - APPLE_REFERENCE_DATE_OFFSET : null, expectedEnd: state.expectedEnd ? state.expectedEnd.getTime() / 1000 - APPLE_REFERENCE_DATE_OFFSET : null };
   const aps: Record<string, unknown> = { timestamp: Math.floor(now.getTime() / 1000), event, "content-state": contentState };
+  if (event === "end") aps["dismissal-date"] = Math.floor(now.getTime() / 1000);
   if (state.expectedEnd && event === "update") aps["stale-date"] = Math.floor(state.expectedEnd.getTime() / 1000);
   return { aps };
 }

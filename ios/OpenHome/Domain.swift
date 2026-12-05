@@ -26,6 +26,7 @@ struct GateResource: Codable, Sendable, Identifiable, Equatable {
     let communityName: String?
     let passwordSupported: Bool
     let selected: Bool
+    let canAggregate: Bool
     let refreshedAt: Int64
 }
 
@@ -37,6 +38,53 @@ struct GatePassword: Codable, Sendable, Equatable {
 struct OperationResult: Codable, Sendable, Equatable {
     let ok: Bool
     let message: String
+}
+
+struct GuestGrantDoor: Decodable, Sendable, Identifiable {
+    let id: String
+    let name: String
+    let communityName: String?
+    let entrance: Bool
+    let maxUses: Int
+    let remaining: Int
+    let pending: Bool
+    let uncertain: Bool
+}
+
+struct GuestGrant: Decodable, Sendable, Identifiable {
+    let id: String
+    let createdAt: Double
+    let expiresAt: Double
+    let durationMinutes: Int
+    let revokedAt: Double?
+    let state: String
+    let doors: [GuestGrantDoor]
+    let shareURL: URL?
+    let canCopy: Bool
+    var expiry: Date { Date(timeIntervalSince1970: expiresAt / 1000) }
+    var stateLabel: String {
+        if state == "revoked" { return "已失效" }
+        if expiry <= .now { return "已过期" }
+        if state == "exhausted" { return "次数已用完" }
+        return "有效"
+    }
+}
+
+struct GuestAuditEvent: Decodable, Sendable {
+    let at: Double
+    let kind: String
+    let doorName: String?
+    let state: String?
+    let completedAt: Double?
+    let remainingBefore: Int?
+    let remainingAfter: Int?
+    var label: String {
+        if kind == "created" { return "已创建" }
+        if kind == "revoked" { return "已设为失效" }
+        let result = ["pending": "正在确认", "success": "已开门", "failed": "未成功", "unknown": "结果待确认", "denied": "未执行"][state ?? ""] ?? "未知"
+        let change = remainingBefore.flatMap { before in remainingAfter.map { " · 剩余次数 \(before) → \($0)" } } ?? ""
+        return "\(doorName ?? "门禁") · \(result)\(change)"
+    }
 }
 
 protocol GateProvider: Sendable {

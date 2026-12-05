@@ -1,9 +1,11 @@
 import SwiftUI
 import UIKit
 import VisionKit
+import AVFoundation
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
     @State private var confirmingDirectLogout = false
     @State private var confirmingDisconnect = false
     @State private var showingModules = false
@@ -17,8 +19,11 @@ struct RootView: View {
                 NavigationStack { ConnectionSetupView() }
             } else if model.enabledModules.isEmpty {
                 NavigationStack {
-                    List {
+                    ContentUnavailableView {
+                        Label("尚未添加模块", systemImage: "square.grid.2x2")
+                    } actions: {
                         Button("添加模块", systemImage: "plus") { showingModules = true }
+                            .buttonStyle(.borderedProminent).controlSize(.large)
                     }
                     .navigationTitle("OpenHome")
                     .toolbar { moduleToolbar }
@@ -48,9 +53,18 @@ struct RootView: View {
                 else { model.disconnect() }
             }
             Button("取消", role: .cancel) {}
-        } message: { Text("此设备会退出 OpenHome，需要重新连接才能继续使用。") }
+        } message: { Text("断开后需重新连接") }
+        .task(id: "\(model.sessionRevision)-\(scenePhase)-\(model.enabledModules.contains(.living))") {
+            guard scenePhase == .active, let dryer = model.dryerViewModel() else { return }
+            await dryer.refresh(showLoading: dryer.snapshot == nil)
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: dryer.refreshInterval) } catch { return }
+                guard !Task.isCancelled else { return }
+                await dryer.refresh(showLoading: false)
+            }
+        }
         .task(id: model.connection?.deviceCredentialID) { await model.validateCenter(deviceName: UIDevice.current.name) }
-        .onOpenURL { url in Task { await activate(url) } }
+        .onOpenURL { url in Task { await open(url) } }
         .alert("无法连接 OpenHome", isPresented: Binding(get: { activationError != nil }, set: { if !$0 { activationError = nil } })) {
             Button("好") { activationError = nil }
         } message: {
@@ -62,6 +76,16 @@ struct RootView: View {
                 CenterAccountManagementView(client: CenterAccountClient(client: APIClient(baseURL: baseURL, credential: { try ConnectionStore().centerToken() })), providers: connection.enabledProviders)
             }
         }
+    }
+
+    @MainActor private func open(_ url: URL) async {
+        if url.scheme == "openhome", url.host == "module" {
+            let module: AppModel.Module? = switch url.path { case "/living": .living; case "/auto": .auto; default: nil }
+            guard let module, model.enabledModules.contains(module) else { activationError = "此模块未启用"; return }
+            model.selectedModule = module
+            return
+        }
+        await activate(url)
     }
 
     @MainActor
@@ -107,24 +131,69 @@ struct RootView: View {
     }
 
     private var connectionMenu: some View {
-        Menu {
-                if case .connected(let session) = model.centerState {
-                    Label(session.deviceName, systemImage: "iphone")
-                    Label("设备代号 \(String(session.deviceId.suffix(4)).uppercased())", systemImage: "number")
-                } else if case .unavailable = model.centerState {
-                    Button("重新检查连接", systemImage: "arrow.clockwise") { Task { await model.validateCenter() } }
-                } else if model.centerState == .revoked {
-                    Text("连接已失效")
-                }
-                if model.connection?.mode == .direct {
-                    Button("退出当前账号", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { confirmingDirectLogout = true }
-                }
-                Button("管理模块", systemImage: "square.grid.2x2") { showingModules = true }
-                Button("断开连接", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { confirmingDisconnect = true }
-        } label: { Image(systemName: "ellipsis.circle") }
-        .accessibilityLabel("连接管理")
+        ConnectionMenuView(confirmingDisconnect: $confirmingDisconnect, confirmingDirectLogout: $confirmingDirectLogout)
     }
 
+}
+
+private struct ConnectionMenuView: View {
+    @Environment(AppModel.self) private var model
+    @Binding var confirmingDisconnect: Bool
+    @Binding var confirmingDirectLogout: Bool
+    @State private var showingConnectionMenu = false
+    @State private var pendingAction: Action?
+    @State private var showingModuleSettings = false
+    private enum Action { case disconnect, signOut }
+
+    var body: some View {
+        Button("连接管理", systemImage: "ellipsis.circle") { showingModuleSettings = false; showingConnectionMenu = true }
+            .labelStyle(.iconOnly)
+            .popover(isPresented: $showingConnectionMenu) {
+                Group {
+                    if showingModuleSettings {
+                        ModuleManagementView().frame(width: 320, height: 440)
+                    } else { menuContent }
+                }
+                .presentationCompactAdaptation(.popover)
+                .onDisappear {
+                    let action = pendingAction; pendingAction = nil
+                    switch action {
+                    case .disconnect: confirmingDisconnect = true
+                    case .signOut: confirmingDirectLogout = true
+                    case nil: break
+                    }
+                }
+            }
+    }
+
+    private var menuContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if case .connected(let session) = model.centerState {
+                HStack(spacing: 8) {
+                    Image(systemName: "iphone").foregroundStyle(.secondary)
+                    Text(session.deviceName).font(.body.weight(.semibold)).lineLimit(1)
+                    Text("#" + String(session.deviceId.suffix(4)).uppercased()).font(.caption.monospaced()).foregroundStyle(.secondary).fixedSize()
+                }.padding(.vertical, 4)
+                Divider()
+            } else if case .unavailable = model.centerState {
+                Button { showingConnectionMenu = false; Task { await model.validateCenter() } } label: {
+                    Label("检查连接", systemImage: "arrow.clockwise").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+            } else if model.centerState == .revoked { Text("连接已失效").foregroundStyle(.secondary) }
+            if model.connection?.mode == .direct {
+                Button(role: .destructive) { pendingAction = .signOut; showingConnectionMenu = false } label: {
+                    Label("退出账号", systemImage: "rectangle.portrait.and.arrow.right").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+            }
+            Button { showingModuleSettings = true } label: {
+                Label("管理模块", systemImage: "square.grid.2x2").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            Button(role: .destructive) { pendingAction = .disconnect; showingConnectionMenu = false } label: {
+                Label("断开连接", systemImage: "rectangle.portrait.and.arrow.right").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }.foregroundStyle(.red)
+        }
+        .buttonStyle(.plain).padding(12).frame(width: 280).fixedSize(horizontal: false, vertical: true)
+    }
 }
 
 private struct ModuleManagementView: View {
@@ -134,7 +203,7 @@ private struct ModuleManagementView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            Form {
                 Section {
                     ForEach(model.availableModules) { module in
                         Toggle(isOn: Binding(
@@ -144,18 +213,15 @@ private struct ModuleManagementView: View {
                                 catch { errorMessage = error.localizedDescription }
                             }
                         )) {
-                            Label {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(module.rawValue)
-                                    Text(module.subtitle).font(.caption).foregroundStyle(.secondary)
-                                }
-                            } icon: {
-                                Image(systemName: module.symbol).foregroundStyle(Color.openHomeAccent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(module.tabTitle)
+                                Text(module.rawValue).font(.caption).foregroundStyle(.secondary)
+                                    .lineLimit(1).minimumScaleFactor(0.8)
                             }
                         }
                     }
                 }
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(.red) } }
+                if let errorMessage { Section { OpenHomeNotice(message: errorMessage, kind: .error) }.listRowInsets(EdgeInsets()) }
             }
             .navigationTitle("模块")
             .navigationBarTitleDisplayMode(.inline)
@@ -222,7 +288,7 @@ private struct ConnectionSetupView: View {
             } else {
                 Section {
                     if model.directProviders.installed.isEmpty {
-                        ContentUnavailableView("没有可用的直连模块", systemImage: "shippingbox", description: Text("此构建未安装直连 Provider"))
+                        ContentUnavailableView("没有可用的直连模块", systemImage: "shippingbox", description: Text("未安装直连模块"))
                     } else {
                         ForEach(AppModel.Module.allCases.filter { model.directProviders.installed.contains($0.providerID) }) { module in
                                 let selected = directProviders.contains(module.providerID)
@@ -236,7 +302,7 @@ private struct ConnectionSetupView: View {
                     Button("继续") { do { model.connection = try ConnectionStore().saveDirect(providers: directProviders) } catch { errorMessage = error.localizedDescription } }
                         .buttonStyle(.borderedProminent).frame(maxWidth: .infinity).disabled(directProviders.isEmpty)
                 }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(.red) } }
+                if let errorMessage { Section { OpenHomeNotice(message: errorMessage, kind: .error) }.listRowInsets(EdgeInsets()) }
             }
         }
         .formStyle(.grouped)
@@ -354,7 +420,7 @@ private struct ProviderModuleView: View {
     }
 
     @ViewBuilder private var livingContent: some View {
-        if let provider = try? factory.dryerProvider() { DryerView(provider: provider, registrar: factory.liveActivityRegistrar()) } else { authenticationFallback }
+        if let dryer = appModel.dryerViewModel() { DryerView(model: dryer) } else { authenticationFallback }
     }
 
     @ViewBuilder private var autoContent: some View {
@@ -447,6 +513,77 @@ private struct ModuleUnavailableView: View {
     }
 }
 
+struct OpenHomePanel<Content: View>: View {
+    let content: Content
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) { content }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+struct OpenHomeResourceTitle: View {
+    let title: String
+    var body: some View {
+        Text(title).font(.title3.weight(.semibold)).foregroundStyle(Color.primary).textCase(nil)
+    }
+}
+
+struct OpenHomeNotice: View {
+    enum Kind { case success, error, neutral }
+    let message: String
+    var kind: Kind = .neutral
+    var prominent = false
+    private var color: Color { kind == .success ? .green : kind == .error ? .red : .secondary }
+    private var symbol: String { kind == .success ? "checkmark.circle.fill" : kind == .error ? "xmark.circle.fill" : "info.circle.fill" }
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: symbol).font(prominent ? .title : .body).foregroundStyle(color)
+            Text(message).font(prominent ? .title3.weight(.semibold) : .body).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(prominent ? 18 : 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+@MainActor
+enum OpenHomeUnlockFeedback {
+    private static var player: AVAudioPlayer?
+    private static var completion: Task<Void, Never>?
+    static func began() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+    static func succeeded() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        completion?.cancel()
+        player?.stop()
+        do {
+            guard let url = Bundle.main.url(forResource: "unlock-click", withExtension: "wav") else { return }
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: .mixWithOthers)
+            try session.setActive(true)
+            let sound = try AVAudioPlayer(contentsOf: url)
+            player = sound
+            guard sound.play() else { releaseAudio(); return }
+            completion = Task {
+                do { try await Task.sleep(for: .seconds(sound.duration + 0.1)) } catch { return }
+                releaseAudio()
+            }
+        } catch {
+            releaseAudio()
+            print("OpenHome: unlock audio unavailable")
+        }
+    }
+    private static func releaseAudio() {
+        player = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+    static func failed() { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+}
+
 struct OpenHomeUnavailable: View {
     let title: String
     let systemImage: String
@@ -457,7 +594,7 @@ struct OpenHomeUnavailable: View {
     var body: some View {
         if let actionTitle, let action, let description, !description.isEmpty {
             ContentUnavailableView {
-                Label(title, systemImage: systemImage)
+                Label("暂时无法加载", systemImage: systemImage)
             } description: {
                 Text(description)
             }             actions: {

@@ -56,10 +56,10 @@ enum APIError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unauthorized: "OpenHome 连接已失效，请重新连接"
+        case .unauthorized: "连接已失效，请重新连接"
         case .providerAuthenticationRequired(let message): message
-        case .invalidResponse: "OpenHome 返回了无法识别的响应"
-        case .server(let status, let message): message ?? "OpenHome 请求失败（\(status)）"
+        case .invalidResponse: "返回数据无效"
+        case .server(let status, let message): message ?? "请求失败（\(status)）"
         }
     }
 }

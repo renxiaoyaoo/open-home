@@ -8,6 +8,12 @@ struct OpenHomeStatusAttributes: ActivityAttributes {
         let detail: String?
         let progress: Double?
         let expectedEnd: Date?
+        let startedAt: Date?
+
+        init(title: String, state: String, detail: String?, progress: Double?, expectedEnd: Date?, startedAt: Date? = nil) {
+            self.title = title; self.state = state; self.detail = detail
+            self.progress = progress; self.expectedEnd = expectedEnd; self.startedAt = startedAt
+        }
     }
 
     let provider: ProviderID
