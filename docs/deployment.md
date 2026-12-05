@@ -68,6 +68,7 @@ identity. No particular private backup tool is required by OpenHome.
 | `OPENHOME_CF_WORKER_NAME`, `OPENHOME_CF_DATABASE_NAME` | Deployment resource names; both default to `open-home`. Choose distinct names for independent instances. |
 | `OPENHOME_CF_CUSTOM_DOMAIN`, `OPENHOME_CF_API_DOMAIN` | Optional Web/API hostnames managed by the operator. |
 | `OPENHOME_PUBLIC_API_URL` | Explicit non-interactive `/api/v1` URL; Cloudflare can derive it from the API hostname. |
+| `OPENHOME_PUBLIC_GUEST_URL` | Optional separate HTTPS origin for visitor links. Its root serves the visitor page without a redirect; owner/client APIs are blocked on this origin. |
 | `OPENHOME_ACCESS_ENABLED` | Defaults to `0`; set to `1` after configuring the application's access boundary. It is not authentication. |
 | `OPENHOME_BROWSER_IDENTITY_HEADER` | Trusted Web identity proxy header; defaults to `cf-access-jwt-assertion`. Never trust a header from arbitrary public callers. |
 | APNs values | Optional complete group: key ID, Apple Team, app Bundle ID and base64-encoded `.p8` private key. Obtain from the operator's developer account. |
@@ -154,6 +155,13 @@ supply the complete private profile through an authorized deployment environment
 Build variables and runtime Secrets are different scopes; changing one does not
 implicitly populate the other. Branch previews must use a separately initialized
 instance and database, not the production target.
+
+A dedicated visitor origin is also retained from the existing Worker settings
+when omitted from Build variables. Keep it in the encrypted deployment backup.
+Adding or changing its hostname changes the deployment target fingerprint and
+requires an intentional domain migration before ordinary automatic builds resume.
+On Node/Docker, point the visitor hostname at the same server and provide the
+same runtime variable; the application rewrites its root internally.
 
 Other CI systems can run the same `npm run cf:deploy` command with a scoped
 platform credential. No second GitHub Actions workflow or permanent helper
