@@ -48,7 +48,3 @@ bundle-service token, and the source values used to rebuild the provider bundle
 in encrypted private machine configuration owned by the deployer. The ignored
 deployment file may reference those inputs, but neither it nor generated bundle
 JSON belongs in Git.
-
-## 自動部署（拉取模式）
-
-自動部署走拉取模式：GitHub 只做門禁，Cloudflare Workers Builds 從 `main` 拉取。設計、預覽隔離、D1 權限核實與回滾見 `docs/deployment-pull-mode.md`。手動部署仍保留。
