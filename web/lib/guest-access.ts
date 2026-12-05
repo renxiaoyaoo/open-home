@@ -3,6 +3,7 @@ import { getDb } from "../db/index.ts";
 import { openPublicDoor, refreshPublicDoors } from "./access-service.ts";
 import { openSession, sealSession, stableOpaqueId } from "./session-crypto.ts";
 import type { GuestAuditEvent } from "./guest-contract.ts";
+import { guestShareURL } from "./guest-origin.ts";
 
 type GrantDoor = { id: string; name: string; communityName: string | null; handle: string; entrance: boolean; maxUses: number };
 type Grant = { id: string; encryptedDoors: string; encryptedToken: string | null; createdAt: number; expiresAt: number; revokedAt: number | null };
@@ -68,17 +69,16 @@ export async function createGuestGrant(input: unknown, publicAPIURL: string) {
     return { maxUses, id: door.id, name: door.name, communityName: door.communityName ?? null, handle: door.handle, entrance: choice.entrance as boolean };
   });
   const now = Date.now(); const id = randomUUID(); const token = randomBytes(32).toString("base64url");
+  const shareURL = guestShareURL(publicAPIURL, token);
   await (await getDb()).prepare("INSERT INTO guest_grants (id,token_hash,encrypted_doors,encrypted_token,created_at,expires_at) VALUES (?,?,?,?,?,?)")
     .bind(id, stableOpaqueId("guest-token", [token]), sealSession(doors), sealSession({ token }), now, now + durationMinutes * 60_000).run();
-  const url = new URL(`${publicAPIURL.replace(/\/$/, "")}/guest-access/visit`); url.hash = token;
-  return { ...await project(await grantByID(id)), shareURL: url.toString() };
+  return { ...await project(await grantByID(id)), shareURL };
 }
 export async function guestGrantLink(id: string, publicAPIURL: string) {
   const grant = await grantByID(id);
   if (!(await project(grant)).canCopy || !grant.encryptedToken) throw new GuestAccessError("此链接无法复制，请生成新链接", 410);
   const { token } = openSession<{ token: string }>(grant.encryptedToken);
-  const url = new URL(`${publicAPIURL.replace(/\/$/, "")}/guest-access/visit`); url.hash = token;
-  return { shareURL: url.toString() };
+  return { shareURL: guestShareURL(publicAPIURL, token) };
 }
 export async function listGuestGrants() {
   const rows = await (await getDb()).prepare(`SELECT ${grantColumns} FROM guest_grants ORDER BY created_at DESC LIMIT 100`).all<Grant>();
