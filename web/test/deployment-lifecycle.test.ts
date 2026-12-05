@@ -105,7 +105,7 @@ test("deployment resumes after failure and CF Builds reuses runtime secrets with
   const directory = temporary(); const fakeRoot = join(directory, "project"); const commands = join(directory, "commands.jsonl");
   try {
     for (const sub of ["deploy", "deploy/cloudflare", "web", "web/lib", "web/node_modules/.bin", "bin", "temp"]) mkdirSync(join(fakeRoot, sub), { recursive: true });
-    for (const file of ["deploy/config.mjs", "deploy/cloudflare/deploy.mjs", "deploy/cloudflare/prepare-config.mjs", "deploy/cloudflare/wrangler.template.jsonc", "web/lib/provider-bundle.ts", "web/.env.example"]) copyFileSync(join(root, file), join(fakeRoot, file));
+    for (const file of ["deploy/config.mjs", "deploy/cloudflare/deploy.mjs", "deploy/cloudflare/prepare-config.mjs", "deploy/cloudflare/wrangler.template.jsonc", "web/lib/provider-bundle.ts", "web/lib/guest-origin.ts", "web/.env.example"]) copyFileSync(join(root, file), join(fakeRoot, file));
     writeFileSync(join(fakeRoot, "web/package.json"), '{"type":"module"}');
     const script = `#!${process.execPath}\nimport fs from 'node:fs';\nconst args=process.argv.slice(2);fs.appendFileSync(process.env.FAKE_COMMANDS,JSON.stringify(args)+'\\n');
 const state=process.env.FAKE_STATE;let prior=fs.existsSync(state)?JSON.parse(fs.readFileSync(state,'utf8')):null;
@@ -122,7 +122,7 @@ fs.writeFileSync(state,JSON.stringify({version:{resources:{bindings}},secrets}))
     writeFileSync(join(fakeRoot, "web/node_modules/.bin/wrangler"), script, { mode: 0o700 });
     writeFileSync(join(fakeRoot, "bin/npm"), `#!${process.execPath}\nif(Object.keys(process.env).some(name=>name.startsWith("OPENHOME_")))process.exit(1);\n`, { mode: 0o700 });
     const profile = join(fakeRoot, "web/.env.local");
-    writeFileSync(profile, Object.entries({ ...target, OPENHOME_PROVIDER_BUNDLE: fakeBundle() }).map(([name, value]) => `${name}='${value}'`).join("\n"));
+    writeFileSync(profile, Object.entries({ ...target, OPENHOME_PUBLIC_GUEST_URL: "https://visit.example", OPENHOME_PROVIDER_BUNDLE: fakeBundle() }).map(([name, value]) => `${name}='${value}'`).join("\n"));
     const env: NodeJS.ProcessEnv = { PATH: `${join(fakeRoot, "bin")}:${process.env.PATH}`, HOME: directory, TMPDIR: join(fakeRoot, "temp"), FAKE_STATE: join(directory, "state.json"), FAKE_COMMANDS: commands };
     const run = (extra = {}) => spawnSync(process.execPath, ["--experimental-strip-types", join(fakeRoot, "deploy/cloudflare/deploy.mjs")], { env: { ...env, ...extra }, encoding: "utf8" });
     assert.equal(run({ FAKE_EXISTING_DATABASE: "1" }).status, 1);
