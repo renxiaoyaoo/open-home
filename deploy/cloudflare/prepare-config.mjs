@@ -2,16 +2,18 @@ import { realpathSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { digest, readProfile, validateKey } from "../config.mjs";
+import { publicGuestURL } from "../../web/lib/guest-origin.ts";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const hostnamePattern = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 
 export function cloudflareRoutes(environment = process.env) {
-  const domains = [environment.OPENHOME_CF_CUSTOM_DOMAIN, environment.OPENHOME_CF_API_DOMAIN].filter(Boolean);
+  const guestURL = publicGuestURL(environment);
+  const domains = [environment.OPENHOME_CF_CUSTOM_DOMAIN, environment.OPENHOME_CF_API_DOMAIN, guestURL ? new URL(guestURL).hostname : ""].filter(Boolean);
   for (const domain of domains) {
     if (!hostnamePattern.test(domain)) throw new Error("Cloudflare custom domains must be hostnames");
   }
-  if (new Set(domains.map((domain) => domain.toLowerCase())).size !== domains.length) throw new Error("Web and API domains must be different");
+  if (new Set(domains.map((domain) => domain.toLowerCase())).size !== domains.length) throw new Error("Web, API and guest domains must be different");
   return domains.map((pattern) => ({ pattern, custom_domain: true }));
 }
 
@@ -66,6 +68,7 @@ export function prepareConfiguration(environment = process.env) {
       .replace("__DATABASE_NAME__", databaseName)
       .replace("__API_ENABLED__", apiEnabled)
       .replace("__PUBLIC_API_URL__", JSON.stringify(apiURL))
+      .replace("__PUBLIC_GUEST_URL__", JSON.stringify(publicGuestURL(environment)))
       .replace("__WORKERS_DEV__", JSON.stringify(Boolean(apiURL && new URL(apiURL).hostname.endsWith(".workers.dev"))))
       .replace("__ROUTES__", routeConfiguration),
   );

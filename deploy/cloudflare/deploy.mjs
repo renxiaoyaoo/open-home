@@ -54,6 +54,11 @@ export async function deploy(file = defaultProfile, { dryRun = false, adopt = fa
       if (!latest) throw new Error("Worker exists without an active deployment; inspect it before initializing");
       if (latest.versions.length !== 1 || latest.versions[0].percentage !== 100) throw new Error("Gradual deployment is active; finish it before deploying");
       const version = JSON.parse(run(wrangler, ["versions", "view", latest.versions[0].version_id, "--json", "--config", config], true));
+      // Code-only Builds retain the separately managed visitor origin.
+      if (values.OPENHOME_PUBLIC_GUEST_URL === undefined) {
+        values.OPENHOME_PUBLIC_GUEST_URL = version.resources?.bindings?.find((binding) => binding.name === "OPENHOME_PUBLIC_GUEST_URL")?.text || "";
+        prepareConfiguration(values);
+      }
       verifyTarget(version, values, adopt, rotateKey);
       if (!secrets) {
         const names = version.resources.bindings.map((binding) => binding.name);
