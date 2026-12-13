@@ -8,8 +8,9 @@ phone numbers, signing material, deployment domains, and captured artifacts.
 
 - The application lives in `web/` and requires Node.js 22.13 or newer.
 - Use the committed `web/package-lock.json`; install with `cd web && npm ci`.
-- For every functional change, run from `web/`:
-  `npm test`, `npm run lint`, and `npm run build:node`.
+- For functional changes run affected tests, lint and build checks from `web/`.
+  Before deployment or for cross-cutting, public API, security or permission
+  changes, run `npm test`, `npm run lint`, and `npm run build:node`.
 - For a meaningful UI change, also start the Node build, inspect runtime output,
   exercise the affected state in a browser, and capture a screenshot. Do not
   report completion for a UI change based only on a successful build.
