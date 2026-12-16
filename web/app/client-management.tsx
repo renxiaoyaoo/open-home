@@ -4,7 +4,7 @@ import Image from "next/image";
 import { Check, Copy, ExternalLink, LoaderCircle, Plus, Smartphone, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-type Device = { id: string; name: string; createdAt: number; lastSeenAt: number };
+type Device = { id: string; name?: string | null; createdAt: number; lastSeenAt: number };
 type ActivationResponse = { activationID: string; activationCode: string; activationURL: string; activationQRCode: string; publicAPIURL: string; remainingSeconds: number };
 type Activation = ActivationResponse & { localExpiresAt: number };
 type Result<T> = { ok: boolean; data?: T; message?: string };
@@ -95,12 +95,14 @@ export function ClientManagement() {
     </section>
     {message && <p role="status" className="rounded-xl bg-[#f4e7e2] px-3 py-2 text-xs text-[#8b4c3b]">{message}</p>}
     {toast && <div role="status" className="app-toast border-[#cdd2bf] text-[#536044]"><Check className="mr-1.5 inline" size={14} />{toast}</div>}
-    {revokeTarget && <div className="dialog-backdrop"><section role="dialog" aria-modal="true" className="dialog-card"><h2 className="font-display text-[22px]">移除设备？</h2><p className="mt-2 truncate text-sm text-[#77736b]">{revokeTarget.name}</p><div className="mt-6 grid grid-cols-2 gap-2"><button onClick={() => setRevokeTarget(undefined)} className="secondary-button">取消</button><button onClick={() => void revoke()} disabled={busy !== ""} className="primary-button bg-[#9b5e52]">{busy === revokeTarget.id ? <LoaderCircle className="mx-auto animate-spin" size={17} /> : "确认移除"}</button></div></section></div>}
+    {revokeTarget && <div className="dialog-backdrop"><section role="dialog" aria-modal="true" className="dialog-card"><h2 className="font-display text-[22px]">移除设备？</h2><p className="mt-2 truncate text-sm text-[#77736b]">{deviceDisplayName(revokeTarget)}</p><div className="mt-6 grid grid-cols-2 gap-2"><button onClick={() => setRevokeTarget(undefined)} className="secondary-button">取消</button><button onClick={() => void revoke()} disabled={busy !== ""} className="primary-button bg-[#9b5e52]">{busy === revokeTarget.id ? <LoaderCircle className="mx-auto animate-spin" size={17} /> : "确认移除"}</button></div></section></div>}
   </main>;
 }
 
+function deviceDisplayName(device: Device) { return device.name?.trim() || "iPhone"; }
+
 function DeviceRow({ device, active, onRevoke }: { device: Device; active: boolean; onRevoke: (device: Device) => void }) {
-  return <div className="flex items-center gap-3 py-3"><span className={`relative grid h-10 w-10 place-items-center rounded-xl ${active ? "bg-[#e7eee5] text-[#59634f]" : "bg-[#ece8e0] text-[#8d887f]"}`}><Smartphone size={18} />{active && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#65a46d] ring-2 ring-[#e7eee5]" />}</span><div className="min-w-0 flex-1"><div className="flex min-w-0 items-baseline gap-2"><strong className="truncate text-sm">{device.name}</strong><span className="shrink-0 font-mono text-xs text-[#77736b]">#{device.id.slice(-4).toUpperCase()}</span></div><span className="text-[10px] text-[#918d84]">最后活跃 {formatActivity(device.lastSeenAt)}</span></div><button onClick={() => onRevoke(device)} aria-label={`移除 ${device.name}`} className="icon-button text-[#a65d48]"><Trash2 size={16} /></button></div>;
+  return <div className="flex items-center gap-3 py-3"><span className={`relative grid h-10 w-10 place-items-center rounded-xl ${active ? "bg-[#e7eee5] text-[#59634f]" : "bg-[#ece8e0] text-[#8d887f]"}`}><Smartphone size={18} />{active && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#65a46d] ring-2 ring-[#e7eee5]" />}</span><div className="min-w-0 flex-1"><div className="flex min-w-0 items-baseline gap-2"><strong className="truncate text-sm">{deviceDisplayName(device)}</strong><span className="shrink-0 font-mono text-xs text-[#77736b]">#{device.id.slice(-4).toUpperCase()}</span></div><span className="text-[10px] text-[#918d84]">最后活跃 {formatActivity(device.lastSeenAt)}</span></div><button onClick={() => onRevoke(device)} aria-label={`移除 ${deviceDisplayName(device)}`} className="icon-button text-[#a65d48]"><Trash2 size={16} /></button></div>;
 }
 
 function formatActivity(value: number) {
