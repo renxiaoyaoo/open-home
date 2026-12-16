@@ -3,6 +3,49 @@ import UIKit
 import VisionKit
 import AVFoundation
 
+/// Display name reported to the center and shown in the connection menu and
+/// web admin. iOS 16+ returns the generic model name from UIDevice.name
+/// unless the app carries the user-assigned-device-name entitlement, so fall
+/// back to the marketing model name when only a generic name is available.
+enum DeviceDisplayName {
+    static var current: String {
+        resolve(userAssignedName: UIDevice.current.name, machineIdentifier: machineIdentifier, genericModel: UIDevice.current.model)
+    }
+
+    static func resolve(userAssignedName: String, machineIdentifier: String, genericModel: String) -> String {
+        let name = userAssignedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty, !["iPhone", "iPad", "iPod touch"].contains(name) { return name }
+        if let model = marketingModel(for: machineIdentifier) { return model }
+        return genericModel.isEmpty ? "iPhone" : genericModel
+    }
+
+    private static var machineIdentifier: String {
+        var system = utsname()
+        uname(&system)
+        return withUnsafePointer(to: &system.machine) { pointer in
+            pointer.withMemoryRebound(to: CChar.self, capacity: 1) { cString in String(validatingCString: cString) ?? "" }
+        }
+    }
+
+    private static func marketingModel(for identifier: String) -> String? {
+        [
+            "iPhone12,8": "iPhone SE (2nd generation)",
+            "iPhone13,1": "iPhone 12 mini", "iPhone13,2": "iPhone 12",
+            "iPhone13,3": "iPhone 12 Pro", "iPhone13,4": "iPhone 12 Pro Max",
+            "iPhone14,2": "iPhone 13 Pro", "iPhone14,3": "iPhone 13 Pro Max",
+            "iPhone14,4": "iPhone 13 mini", "iPhone14,5": "iPhone 13",
+            "iPhone14,6": "iPhone SE (3rd generation)",
+            "iPhone14,7": "iPhone 14", "iPhone14,8": "iPhone 14 Plus",
+            "iPhone15,2": "iPhone 14 Pro", "iPhone15,3": "iPhone 14 Pro Max",
+            "iPhone15,4": "iPhone 15", "iPhone15,5": "iPhone 15 Plus",
+            "iPhone16,1": "iPhone 15 Pro", "iPhone16,2": "iPhone 15 Pro Max",
+            "iPhone17,1": "iPhone 16 Pro", "iPhone17,2": "iPhone 16 Pro Max",
+            "iPhone17,3": "iPhone 16", "iPhone17,4": "iPhone 16 Plus",
+            "iPhone17,5": "iPhone 16e",
+        ][identifier]
+    }
+}
+
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
@@ -63,7 +106,7 @@ struct RootView: View {
                 await dryer.refresh(showLoading: false)
             }
         }
-        .task(id: model.connection?.deviceCredentialID) { await model.validateCenter(deviceName: UIDevice.current.name) }
+        .task(id: model.connection?.deviceCredentialID) { await model.validateCenter(deviceName: DeviceDisplayName.current) }
         .onOpenURL { url in Task { await open(url) } }
         .alert("无法连接 OpenHome", isPresented: Binding(get: { activationError != nil }, set: { if !$0 { activationError = nil } })) {
             Button("好") { activationError = nil }
@@ -99,7 +142,7 @@ struct RootView: View {
             return
         }
         do {
-            let result = try await ActivationClient().activate(baseURL: baseURL, code: code, deviceName: UIDevice.current.name)
+            let result = try await ActivationClient().activate(baseURL: baseURL, code: code, deviceName: DeviceDisplayName.current)
             model.connection = try ConnectionStore().saveCenter(result)
             await model.validateCenter()
             if case .connected = model.centerState { activationError = nil }
@@ -329,7 +372,7 @@ private struct ConnectionSetupView: View {
         defer { isActivating = false }
         do {
             guard let baseURL = normalizedCenterURL(centerAddress) else { throw ActivationError.invalidAddress }
-            let result = try await ActivationClient().activate(baseURL: baseURL, code: activationCode, deviceName: UIDevice.current.name)
+            let result = try await ActivationClient().activate(baseURL: baseURL, code: activationCode, deviceName: DeviceDisplayName.current)
             model.connection = try ConnectionStore().saveCenter(result)
             await model.validateCenter()
             activationCode = ""
