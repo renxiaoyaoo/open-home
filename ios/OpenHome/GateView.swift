@@ -159,16 +159,22 @@ struct GateView: View {
                 .background(Color(uiColor: .systemGroupedBackground))
             }
         }
-        .safeAreaInset(edge: .bottom) { if let message = model.message { OpenHomeNotice(message: message, kind: model.noticeKind, prominent: model.prominentNotice).padding(16) } }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 12) {
+                if let message = model.message { OpenHomeNotice(message: message, kind: model.noticeKind, prominent: model.prominentNotice) }
+                if appModel.connection?.mode == .center, !model.resources.isEmpty {
+                    Button { sharingAccess = true } label: {
+                        Label("临时门禁", systemImage: "person.badge.key")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, minHeight: 56)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                }
+            }.padding(16)
+        }
         .task { await model.load() }
         .refreshable { await model.load() }
-        .toolbar {
-            if appModel.connection?.mode == .center, !model.resources.isEmpty {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("临时门禁", systemImage: "person.badge.key") { sharingAccess = true }
-                }
-            }
-        }
         .onChange(of: appModel.sessionRevision) { _, _ in model.discardDisplayedContent() }
         .sheet(isPresented: Binding(get: { managingCommunity != nil }, set: { if !$0 { managingCommunity = nil } })) {
             if let managingCommunity { GateManagementView(model: model, community: managingCommunity) }
