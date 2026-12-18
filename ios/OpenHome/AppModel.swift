@@ -116,7 +116,17 @@ final class AppModel {
         let client = APIClient(baseURL: baseURL, credential: { try connectionStore.centerToken() })
         do {
             let trimmed = deviceName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if !trimmed.isEmpty { try? await client.updateCenterDeviceName(trimmed) }
+            // Backlog #7 (launch speed): the device name rarely changes, so
+            // only PATCH it when it differs from the last value the center
+            // accepted. This drops one serial request from every launch
+            // after the first; a failed PATCH is retried next launch.
+            let nameKey = "openhome.center-device-name.\(connection.deviceCredentialID ?? "")"
+            if !trimmed.isEmpty, UserDefaults.standard.string(forKey: nameKey) != trimmed {
+                do {
+                    try await client.updateCenterDeviceName(trimmed)
+                    UserDefaults.standard.set(trimmed, forKey: nameKey)
+                } catch {}
+            }
             centerState = .connected(try await client.centerSession())
         } catch APIError.unauthorized {
             centerState = .revoked
