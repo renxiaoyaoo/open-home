@@ -186,11 +186,13 @@ private struct ConnectionMenuView: View {
     @State private var showingConnectionMenu = false
     @State private var pendingAction: Action?
     @State private var showingModuleSettings = false
+    @State private var showingSelfTest = false
     private enum Action { case disconnect, signOut }
 
     var body: some View {
         Button("连接管理", systemImage: "ellipsis.circle") { showingModuleSettings = false; showingConnectionMenu = true }
             .labelStyle(.iconOnly)
+            .sheet(isPresented: $showingSelfTest) { OpenHomeSelfTestView() }
             .popover(isPresented: $showingConnectionMenu) {
                 Group {
                     if showingModuleSettings {
@@ -227,6 +229,9 @@ private struct ConnectionMenuView: View {
                 Button(role: .destructive) { pendingAction = .signOut; showingConnectionMenu = false } label: {
                     Label("退出账号", systemImage: "rectangle.portrait.and.arrow.right").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
+            }
+            Button { showingSelfTest = true } label: {
+                Label("自测", systemImage: "stethoscope").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
             Button { showingModuleSettings = true } label: {
                 Label("管理模块", systemImage: "square.grid.2x2").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -721,4 +726,60 @@ extension Color {
     static let openHomeAccent = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(red: 0.78, green: 0.74, blue: 0.68, alpha: 1) : UIColor(red: 0.435, green: 0.396, blue: 0.349, alpha: 1)
     })
+}
+
+
+/// App 内自测（12190456）：只读检查连接/模块/中心校验耗时，
+/// 不触发开门等动作；摘要可分享导出，不外传。
+private struct OpenHomeSelfTestView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var lines: [String] = []
+    @State private var running = false
+    var body: some View {
+        NavigationStack {
+            List {
+                Button(running ? "运行中…" : "运行自测") {
+                    Task { await run() }
+                }.disabled(running)
+                ForEach(lines, id: \.self) { Text($0).font(.callout) }
+                if !lines.isEmpty {
+                    ShareLink(item: lines.joined(separator: "\n")) {
+                        Label("分享报告", systemImage: "square.and.arrow.up")
+                    }
+                }
+            }
+            .navigationTitle("自测")
+            .toolbar { ToolbarItem(placement: .confirmationAction) {
+                Button("完成") { dismiss() } } }
+        }
+    }
+    @MainActor private func run() async {
+        running = true; lines = []
+        defer { running = false }
+        let t0 = Date()
+        func log(_ n: String, _ ok: Bool, _ note: String = "") {
+            lines.append("\(ok ? "PASS" : "FAIL") \(n) "
+                + String(format: "%.1fs", Date().timeIntervalSince(t0))
+                + (note.isEmpty ? "" : " \(note)"))
+        }
+        log("connection", model.connection != nil,
+            model.connection.map { "\($0.mode)" } ?? "none")
+        log("modules", !model.enabledModules.isEmpty,
+            model.enabledModules.map(\.tabTitle).joined(separator: ","))
+        log("gate-interface", model.enabledModules.contains(.gate),
+            "enabled-only, no open action")
+        await model.validateCenter(deviceName: DeviceDisplayName.current)
+        switch model.centerState {
+        case .connected(let s): log("center-validate", true, s.deviceName)
+        case .disconnected: log("center-validate", model.connection?.mode == .direct, "direct/disconnected")
+        case .validating: log("center-validate", false, "validating")
+        case .unavailable(let e): log("center-validate", false, e)
+        case .revoked: log("center-validate", false, "revoked")
+        }
+        if let dryer = model.dryerViewModel() {
+            await dryer.refresh(showLoading: false)
+            log("dryer-status", dryer.snapshot != nil)
+        } else { log("dryer-status", true, "not-enabled-skip") }
+    }
 }
