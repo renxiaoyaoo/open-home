@@ -6,7 +6,7 @@ import SwiftUI
     var vehicles: [VehicleResource] = []; var selectedVehicleID = ""
     var snapshot: VehicleSnapshot?; var energy: VehicleEnergy?; var isLoading = false; var message: String?; var signedOut = false
     private let provider: any VehicleProvider; private let liveStatus: LiveStatusManager; private var activityID: String?
-    var refreshInterval: Duration { switch snapshot?.state { case .ready, .driving, .charging: .seconds(5); default: .seconds(10) } }
+    var refreshInterval: Duration { switch snapshot?.state { case .ready, .driving, .charging: .seconds(5); default: .seconds(30) } }
     init(provider: any VehicleProvider, registrar: (any LiveActivityRegistrar)? = nil) {
         self.provider = provider; liveStatus = LiveStatusManager(registrar: registrar)
     }
@@ -102,8 +102,8 @@ struct VehicleView: View {
             else { OpenHomeUnavailable(title: "暂无车辆", systemImage: "car.side", description: model.message, actionTitle: "重试") { Task { await model.loadDetail() } } }
         }
         .onChange(of: appModel.sessionRevision) { _, _ in model.applySessionChange() }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
+        .task(id: "\(scenePhase)-\(appModel.selectedModule == .auto)") {
+            guard scenePhase == .active, appModel.selectedModule == .auto else { return }
             await model.loadDetail()
             while !Task.isCancelled { try? await Task.sleep(for: model.refreshInterval); await model.refreshStatus() }
         }

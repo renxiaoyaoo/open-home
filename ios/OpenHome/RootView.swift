@@ -187,12 +187,12 @@ private struct ConnectionMenuView: View {
     @State private var pendingAction: Action?
     @State private var showingModuleSettings = false
     @State private var showingSelfTest = false
-    private enum Action { case disconnect, signOut }
+    private enum Action { case disconnect, signOut, selfTest }
 
     var body: some View {
         Button("连接管理", systemImage: "ellipsis.circle") { showingModuleSettings = false; showingConnectionMenu = true }
             .labelStyle(.iconOnly)
-            .sheet(isPresented: $showingSelfTest) { OpenHomeSelfTestView() }
+            .sheet(isPresented: $showingSelfTest) { OpenHomeSelfTestView().environment(model) }
             .popover(isPresented: $showingConnectionMenu) {
                 Group {
                     if showingModuleSettings {
@@ -205,6 +205,10 @@ private struct ConnectionMenuView: View {
                     switch action {
                     case .disconnect: confirmingDisconnect = true
                     case .signOut: confirmingDirectLogout = true
+                    // Present the sheet only after the popover has fully
+                    // dismissed; presenting both from the same button at
+                    // once made the self-test exit as soon as it opened.
+                    case .selfTest: showingSelfTest = true
                     case nil: break
                     }
                 }
@@ -230,7 +234,7 @@ private struct ConnectionMenuView: View {
                     Label("退出账号", systemImage: "rectangle.portrait.and.arrow.right").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
             }
-            Button { showingSelfTest = true } label: {
+            Button { pendingAction = .selfTest; showingConnectionMenu = false } label: {
                 Label("自测", systemImage: "stethoscope").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
             Button { showingModuleSettings = true } label: {

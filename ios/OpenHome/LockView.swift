@@ -142,10 +142,12 @@ struct LockView: View {
         }
         .safeAreaInset(edge: .bottom) { if let notice = model.notice { OpenHomeNotice(message: notice, kind: .success).padding(16) } }
         .onChange(of: appModel.sessionRevision) { _, _ in model.discardDisplayedContent() }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
+        // Selected tab only, and 30s: one lock load is 5 parallel
+        // center requests, so background polling starved other pages.
+        .task(id: "\(scenePhase)-\(appModel.selectedModule == .lock)") {
+            guard scenePhase == .active, appModel.selectedModule == .lock else { return }
             await model.load()
-            while !Task.isCancelled { try? await Task.sleep(for: .seconds(15)); await model.load() }
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(30)); await model.load() }
         }
         .refreshable { await model.load() }.sheet(item: $viewer) { MediaViewer(item: $0) }
     }

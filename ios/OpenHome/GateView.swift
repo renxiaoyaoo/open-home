@@ -175,10 +175,12 @@ struct GateView: View {
                 }
             }.padding(16)
         }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
+        // Only the selected tab loads/polls: background tabs hammering
+        // the center made the visible page crawl (build 7 report).
+        .task(id: "\(scenePhase)-\(appModel.selectedModule == .gate)") {
+            guard scenePhase == .active, appModel.selectedModule == .gate else { return }
             await model.load()
-            while !Task.isCancelled { try? await Task.sleep(for: .seconds(10)); await model.load() }
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(20)); await model.load() }
         }
         .refreshable { await model.load() }
         .onChange(of: appModel.sessionRevision) { _, _ in model.discardDisplayedContent() }
