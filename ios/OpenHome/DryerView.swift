@@ -19,7 +19,7 @@ final class DryerViewModel {
     private var refreshInFlight = false
 
     var refreshInterval: Duration {
-        switch snapshot?.state { case .running, .paused, .scheduled: return .seconds(5); default: return .seconds(30) }
+        switch snapshot?.state { case .running, .paused, .scheduled: return .seconds(5); default: return .seconds(10) }
     }
     var selectedProgram: DryerProgram? {
         if let programPresentation, programPresentation.value == snapshot?.programID { return programPresentation }

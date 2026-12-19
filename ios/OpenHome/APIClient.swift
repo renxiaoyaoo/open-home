@@ -27,7 +27,7 @@ struct APIClient: Sendable {
         components?.queryItems = query.isEmpty ? nil : query
         guard let url = components?.url else { throw URLError(.badURL) }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
-        request.timeoutInterval = 45
+        request.timeoutInterval = 15
         request.httpMethod = method
         request.httpBody = body
         request.setValue("Bearer \(try credential())", forHTTPHeaderField: "Authorization")

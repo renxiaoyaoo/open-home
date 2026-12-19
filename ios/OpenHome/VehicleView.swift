@@ -6,7 +6,7 @@ import SwiftUI
     var vehicles: [VehicleResource] = []; var selectedVehicleID = ""
     var snapshot: VehicleSnapshot?; var energy: VehicleEnergy?; var isLoading = false; var message: String?; var signedOut = false
     private let provider: any VehicleProvider; private let liveStatus: LiveStatusManager; private var activityID: String?
-    var refreshInterval: Duration { switch snapshot?.state { case .ready, .driving, .charging: .seconds(5); default: .seconds(30) } }
+    var refreshInterval: Duration { switch snapshot?.state { case .ready, .driving, .charging: .seconds(5); default: .seconds(10) } }
     init(provider: any VehicleProvider, registrar: (any LiveActivityRegistrar)? = nil) {
         self.provider = provider; liveStatus = LiveStatusManager(registrar: registrar)
     }

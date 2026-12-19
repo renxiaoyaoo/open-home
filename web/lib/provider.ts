@@ -239,7 +239,7 @@ export function entranceDoorIds(payload: unknown): Set<number> {
 export function doorSortState(payload: unknown): DoorSortState {
   let source: JsonMap | null = null;
   walk(payload, (item) => {
-    if (!source && "gateDoorList" in item && "buildingDoorList" in item && "customDoorList" in item) source = item;
+    if (!source && ("gateDoorList" in item || "buildingDoorList" in item || "customDoorList" in item)) source = item;
   });
   if (!source) throw new UpstreamError("门禁分类数据缺失，请刷新后重试");
   const record = source as JsonMap;

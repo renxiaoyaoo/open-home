@@ -128,6 +128,7 @@ final class GateViewModel {
 
 struct GateView: View {
     @Environment(AppModel.self) private var appModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model: GateViewModel
     @State private var managingCommunity: String?
     @State private var sharingAccess = false
@@ -173,7 +174,11 @@ struct GateView: View {
                 }
             }.padding(16)
         }
-        .task { await model.load() }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await model.load()
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(10)); await model.load() }
+        }
         .refreshable { await model.load() }
         .onChange(of: appModel.sessionRevision) { _, _ in model.discardDisplayedContent() }
         .sheet(isPresented: Binding(get: { managingCommunity != nil }, set: { if !$0 { managingCommunity = nil } })) {

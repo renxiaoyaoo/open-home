@@ -82,6 +82,7 @@ struct LockView: View {
     private enum Page: String, CaseIterable, Identifiable { case security = "安防", captures = "抓拍相册"; var id: Self { self } }
     private enum Viewer: Identifiable { case image(URL), video(URL); var id: String { switch self { case .image(let url): "image:\(url)"; case .video(let url): "video:\(url)" } } }
     @Environment(AppModel.self) private var appModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model: LockViewModel; @State private var page = Page.security; @State private var recordKind = LockViewModel.RecordKind.dynamics; @State private var viewer: Viewer?
     init(provider: any LockProvider) { _model = State(initialValue: LockViewModel(provider: provider)) }
     var body: some View {
@@ -141,7 +142,12 @@ struct LockView: View {
         }
         .safeAreaInset(edge: .bottom) { if let notice = model.notice { OpenHomeNotice(message: notice, kind: .success).padding(16) } }
         .onChange(of: appModel.sessionRevision) { _, _ in model.discardDisplayedContent() }
-        .task { await model.load() }.refreshable { await model.load() }.sheet(item: $viewer) { MediaViewer(item: $0) }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await model.load()
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(15)); await model.load() }
+        }
+        .refreshable { await model.load() }.sheet(item: $viewer) { MediaViewer(item: $0) }
     }
     private func infoRow(_ title: String, _ value: String, monospaced: Bool = false, tone: Color = .secondary) -> some View {
         LabeledContent(title) {
