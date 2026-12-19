@@ -33,7 +33,7 @@ final class GateViewModel {
             let value = try await provider.resources()
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.gate) else { discardDisplayedContent(); return }
             resources = value
-            message = nil
+            if !prominentNotice { message = nil }
         }
         catch is CancellationError { return }
         catch let error as URLError where error.code == .cancelled { return }
@@ -63,7 +63,7 @@ final class GateViewModel {
             guard revision == ModuleSessionState.revision else { return }
             guard result.ok else { throw APIError.server(status: 400, message: result.message) }
             OpenHomeUnlockFeedback.succeeded()
-            notify("已开门", kind: .success, prominent: true)
+            notify("已开门：\(resource.name)", kind: .success, prominent: true)
         } catch {
             guard revision == ModuleSessionState.revision else { return }
             OpenHomeUnlockFeedback.failed()
@@ -122,6 +122,7 @@ final class GateViewModel {
         noticeKind = kind
         prominentNotice = prominent
         message = value
+        UIAccessibility.post(notification: .announcement, argument: value)
         Task { try? await Task.sleep(for: .seconds(prominent || kind == .error ? 6 : 3.5)); guard generation == messageGeneration else { return }; message = nil }
     }
 }

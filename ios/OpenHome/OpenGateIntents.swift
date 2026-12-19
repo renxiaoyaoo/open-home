@@ -32,8 +32,9 @@ struct OpenGateIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         let provider = try OpenHomeIntentEnvironment.gateProvider()
         guard let gate = try await provider.resources().first(where: { $0.id == gateID }) else { throw OpenHomeIntentError.gateUnavailable }
-        _ = try await provider.open(resourceHandle: gate.handle, idempotencyKey: UUID().uuidString)
-        return .result()
+        let result = try await provider.open(resourceHandle: gate.handle, idempotencyKey: UUID().uuidString)
+        guard result.ok else { throw OpenHomeIntentError.openFailed(result.message) }
+        return .result(dialog: "已开门：\(gate.name)")
     }
 }
 
@@ -60,7 +61,7 @@ private enum OpenHomeIntentEnvironment {
 }
 
 private enum OpenHomeIntentError: LocalizedError {
-    case missingConnection, centerRequired, gateDisabled, gateUnavailable
+    case missingConnection, centerRequired, gateDisabled, gateUnavailable, openFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -68,6 +69,7 @@ private enum OpenHomeIntentError: LocalizedError {
         case .centerRequired: "请先在 OpenHome 中连接中心"
         case .gateDisabled: "请先在 OpenHome 中启用门禁模块"
         case .gateUnavailable: "该门禁当前不可用，请重新选择"
+        case .openFailed(let message): message
         }
     }
 }

@@ -575,7 +575,7 @@ struct OpenHomePanel<Content: View>: View {
 struct OpenHomeResourceTitle: View {
     let title: String
     var body: some View {
-        Text(title).font(.title3.weight(.semibold)).foregroundStyle(Color.primary).textCase(nil)
+        Text(title).font(.title3.weight(.semibold)).foregroundStyle(Color.primary).textCase(nil).accessibilityAddTraits(.isHeader)
     }
 }
 
