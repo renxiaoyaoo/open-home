@@ -730,12 +730,16 @@ extension Color {
 
 
 /// App 内自测（12190456）：只读检查连接/模块/中心校验耗时，
-/// 不触发开门等动作；摘要可分享导出，不外传。
+/// 不触发开门等动作。跑完自动上传 Pi（12191831/32：只走 WG/家里
+/// 内网到 192.168.10.5:18765/openhome-selftest，不开公网入口；外面
+/// 没开 WG 传不了，界面明说），失败自动重试 3 次，分享导出保留后备。
 private struct OpenHomeSelfTestView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var lines: [String] = []
     @State private var running = false
+    @State private var uploadStatus: String?
+    @State private var uploadFailed = false
     var body: some View {
         NavigationStack {
             List {
@@ -743,6 +747,14 @@ private struct OpenHomeSelfTestView: View {
                     Task { await run() }
                 }.disabled(running)
                 ForEach(lines, id: \.self) { Text($0).font(.callout) }
+                if let uploadStatus {
+                    Text(uploadStatus).font(.callout)
+                        .foregroundStyle(uploadFailed ? .red : .secondary)
+                }
+                if uploadFailed {
+                    Button("重试上传") { Task { await upload() } }
+                        .disabled(running)
+                }
                 if !lines.isEmpty {
                     ShareLink(item: lines.joined(separator: "\n")) {
                         Label("分享报告", systemImage: "square.and.arrow.up")
@@ -756,6 +768,7 @@ private struct OpenHomeSelfTestView: View {
     }
     @MainActor private func run() async {
         running = true; lines = []
+        uploadStatus = nil; uploadFailed = false
         defer { running = false }
         let t0 = Date()
         func log(_ n: String, _ ok: Bool, _ note: String = "") {
@@ -781,5 +794,45 @@ private struct OpenHomeSelfTestView: View {
             await dryer.refresh(showLoading: false)
             log("dryer-status", dryer.snapshot != nil)
         } else { log("dryer-status", true, "not-enabled-skip") }
+        await upload()
+    }
+    /// 自测摘要自动上传 Pi（内网/WG only）：3 次尝试，状态界面可见。
+    @MainActor private func upload() async {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"]
+            as? String ?? "?"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"]
+            as? String ?? "?"
+        var text = "OpenHome self-test \(ISO8601DateFormatter().string(from: Date()))"
+            + " app=\(version) (\(build)) device=\(DeviceDisplayName.current)\n"
+            + lines.joined(separator: "\n") + "\n"
+        if text.utf8.count > 200_000 {
+            text = String(text.prefix(8_000)) + "\n...[truncated]...\n"
+                + String(text.suffix(180_000))
+        }
+        // 首选新路由落 openhome/selftest-logs/；接收端未重启载入新
+        // 路由前回退雅迪端点落 yadea/logs/（文件名区分），不丢结果。
+        let urls = ["http://192.168.10.5:18765/openhome-selftest",
+                    "http://192.168.10.5:18765/yadea-log"]
+            .compactMap(URL.init(string:))
+        uploadFailed = false
+        for attempt in 1...3 {
+            uploadStatus = "上传中…（\(attempt)/3）"
+            for url in urls {
+                var req = URLRequest(url: url, timeoutInterval: 8)
+                req.httpMethod = "POST"
+                req.setValue("openhome-selftest.txt", forHTTPHeaderField: "X-Log-Name")
+                req.httpBody = Data(text.utf8)
+                if let (_, resp) = try? await URLSession.shared.data(for: req),
+                   (resp as? HTTPURLResponse)?.statusCode == 200 {
+                    uploadStatus = "已上传到 Pi ✓"
+                    return
+                }
+            }
+            if attempt < 3 {
+                try? await Task.sleep(nanoseconds: UInt64(attempt) * 2_000_000_000)
+            }
+        }
+        uploadFailed = true
+        uploadStatus = "上传失败：外面需先开 WG，或回家连内网后重试"
     }
 }
