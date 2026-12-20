@@ -17,12 +17,18 @@ import SwiftUI
         guard !ModuleSessionState.isBlocked(.auto) else { clearSignedOut(); return }
         guard !isLoading else { return }; isLoading = true; defer { isLoading = false }
         do {
-            vehicles = try await provider.vehicles()
-            guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.auto) else { keepSignedOutState(); return }
-            let current = try await provider.snapshot()
+            // 12210141: vehicles/snapshot/detail have no data dependency
+            // (snapshot/detail use the server-selected vehicle), so run them
+            // concurrently; snapshot still renders before detail completes.
+            async let nextVehicles = provider.vehicles()
+            async let nextSnapshot = provider.snapshot()
+            async let nextDetail = provider.detail()
+            let current = try await nextSnapshot
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.auto) else { keepSignedOutState(); return }
             snapshot = current; signedOut = false; selectedVehicleID = current.vehicleID; message = nil; await updateLiveStatus(snapshot ?? current)
-            let value = try await provider.detail()
+            vehicles = try await nextVehicles
+            guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.auto) else { keepSignedOutState(); return }
+            let value = try await nextDetail
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.auto) else { keepSignedOutState(); return }
             snapshot = value.summary; signedOut = false; selectedVehicleID = value.summary.vehicleID; energy = value.energy; message = nil; await updateLiveStatus(snapshot ?? value.summary)
         } catch is CancellationError { return }

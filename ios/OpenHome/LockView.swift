@@ -31,11 +31,27 @@ import UIKit
             async let nextSecurity = provider.securityLogs(deviceID: selectedDeviceID, cursor: nil)
             async let nextOperations = provider.operationLogs(deviceID: selectedDeviceID, cursor: nil)
             async let nextCaptures = provider.captures(deviceID: selectedDeviceID, cursor: nil)
-            let (loadedDetail, d, s, o, c) = try await (nextDetail, nextDynamics, nextSecurity, nextOperations, nextCaptures)
+            // Progressive first paint (12210141): detail renders as soon as it
+            // arrives; records/captures fill in independently instead of the
+            // slowest request blocking the whole tab. Auth failure on any
+            // request still discards displayed content via the outer catch.
+            let loadedDetail = try await nextDetail
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.lock) else { discardDisplayedContent(); return }
-            detail = loadedDetail; dynamics = d.items; security = s.items; operations = o.items; captures = c.items
-            cursors = [.dynamics: d.nextCursor, .security: s.nextCursor, .operation: o.nextCursor].compactMapValues { $0 }
-            captureCursor = c.nextCursor; message = nil
+            detail = loadedDetail; cursors = [:]; captureCursor = nil; message = nil
+            var firstFailure: String?
+            func note(_ error: Error) throws {
+                if error is CancellationError { throw error }
+                if let urlError = error as? URLError, urlError.code == .cancelled { throw error }
+                if let apiError = error as? APIError, case .providerAuthenticationRequired = apiError { throw error }
+                if firstFailure == nil { firstFailure = error.localizedDescription }
+            }
+            do { let d = try await nextDynamics; dynamics = d.items; cursors[.dynamics] = d.nextCursor } catch { try note(error) }
+            do { let s = try await nextSecurity; security = s.items; cursors[.security] = s.nextCursor } catch { try note(error) }
+            do { let o = try await nextOperations; operations = o.items; cursors[.operation] = o.nextCursor } catch { try note(error) }
+            do { let c = try await nextCaptures; captures = c.items; captureCursor = c.nextCursor } catch { try note(error) }
+            guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.lock) else { discardDisplayedContent(); return }
+            cursors = cursors.compactMapValues { $0 }
+            message = firstFailure
         } catch is CancellationError { return }
         catch let error as URLError where error.code == .cancelled { return }
         catch let error as APIError {

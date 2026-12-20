@@ -50,13 +50,15 @@ final class DryerViewModel {
         if showLoading { isLoading = true }
         defer { refreshInFlight = false; if showLoading { isLoading = false } }
         do {
+            // 12210141: first load fetches programs concurrently with the
+            // snapshot instead of serially after it.
+            async let nextPrograms: [DryerProgram]? = programs.isEmpty ? (try? await provider.programs()) : nil
             let value = try await provider.snapshot()
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.living) else { discardDisplayedContent(); return }
             if value.programID != snapshot?.programID { programPresentation = nil }
             snapshot = value; parameterValues = value.parameters; message = nil
             await updateLiveStatus(value)
-            if programs.isEmpty {
-                let available = (try? await provider.programs()) ?? []
+            if let available = await nextPrograms {
                 guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.living) else { discardDisplayedContent(); return }
                 programs = available
                 if let latest = snapshot { await updateLiveStatus(latest) }
