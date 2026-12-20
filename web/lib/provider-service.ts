@@ -18,22 +18,27 @@ export async function centralDoors(accountId: string) {
   const options = { sessionId: session.sessionId, signingToken: session.signingToken, openId: session.openId, signing: "mobile-body" as const, context: session.context };
   const communities = await providerPost("mobile", accessRoute("communities"), { method: "communityInfo" }, { ...options, encoding: "json" });
   if (!isSuccess(communities)) throw new Error(upstreamMessage(communities, "小区查询失败"));
-  const codes = communityCodes(communities.data); const names = communityNames(communities.data); const doors = [];
-  for (const communityId of communityIds(communities.data).slice(0, 20)) {
-    const home = await providerPost("mobile", accessRoute("homeItems"), { communityId }, { ...options, encoding: "multipart" });
+  const codes = communityCodes(communities.data); const names = communityNames(communities.data);
+  // Communities and the home/all pair are independent reads; running them
+  // serially made gate loading sum every upstream round trip.
+  const perCommunity = await Promise.all(communityIds(communities.data).slice(0, 20).map(async (communityId) => {
+    const [home, all] = await Promise.all([
+      providerPost("mobile", accessRoute("homeItems"), { communityId }, { ...options, encoding: "multipart" }),
+      providerPost("mobile", accessRoute("allItems"), { communityId }, { ...options, encoding: "multipart" }),
+    ]);
     if (!isSuccess(home)) throw new Error(upstreamMessage(home, "常用门禁查询失败"));
+    if (!isSuccess(all)) throw new Error(upstreamMessage(all, "门禁查询失败"));
     const featured = normalizeDoors(home.data, communityId, codes.get(communityId), names.get(communityId));
     const featuredIds = new Set(featured.map((door) => `${door.communityId}:${door.doorControlId}`));
     const featuredOrder = new Map(featured.map((door, index) => [`${door.communityId}:${door.doorControlId}`, index]));
-    const all = await providerPost("mobile", accessRoute("allItems"), { communityId }, { ...options, encoding: "multipart" });
-    if (!isSuccess(all)) throw new Error(upstreamMessage(all, "门禁查询失败"));
     const entrances = entranceDoorIds(all.data);
-    doors.push(...normalizeDoors(all.data, communityId, codes.get(communityId), names.get(communityId)).map((door) => ({
+    return normalizeDoors(all.data, communityId, codes.get(communityId), names.get(communityId)).map((door) => ({
       ...door,
       canAggregate: entrances.has(door.doorControlId),
       selected: featuredIds.has(`${door.communityId}:${door.doorControlId}`),
       providerOrder: featuredOrder.get(`${door.communityId}:${door.doorControlId}`),
-    })));
-  }
+    }));
+  }));
+  const doors = perCommunity.flat();
   const result = dedupeDoors(doors); await persistCentralSession(accountId, session); return result;
 }

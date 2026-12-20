@@ -10,6 +10,7 @@ final class GateViewModel {
     var busyID: String?
     var message: String?
     var passwords: [String: GatePassword] = [:]
+    var needsRelogin = false
     private let provider: any GateProvider
     private var messageGeneration = 0
 
@@ -21,6 +22,7 @@ final class GateViewModel {
         resources = []
         message = nil
         passwords = [:]
+        needsRelogin = false
     }
 
     func load() async {
@@ -33,13 +35,18 @@ final class GateViewModel {
             let value = try await provider.resources()
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.gate) else { discardDisplayedContent(); return }
             resources = value
+            needsRelogin = false
             if !prominentNotice { message = nil }
         }
         catch is CancellationError { return }
         catch let error as URLError where error.code == .cancelled { return }
         catch let error as APIError {
-            if case .providerAuthenticationRequired = error { discardDisplayedContent() }
-            loadFailed(error.localizedDescription)
+            if case .providerAuthenticationRequired = error {
+                // Provider (SMS) session expired server-side; no auto
+                // renewal exists. Keep the list, say exactly what to do.
+                needsRelogin = true
+                loadFailed("门禁账号登录已过期，请到连接管理重新登录")
+            } else { loadFailed(error.localizedDescription) }
         }
         catch is DecodingError { loadFailed("请更新 OpenHome 中心") }
         catch { loadFailed(error.localizedDescription) }
@@ -61,7 +68,10 @@ final class GateViewModel {
         do {
             let result = try await provider.open(resourceHandle: resource.handle, idempotencyKey: UUID().uuidString)
             guard revision == ModuleSessionState.revision else { return }
-            guard result.ok else { throw APIError.server(status: 400, message: result.message) }
+            guard result.ok else {
+                if result.message.contains("登录") || result.message.contains("登陆") { needsRelogin = true }
+                throw APIError.server(status: 400, message: needsRelogin ? "门禁账号登录已过期，请到连接管理重新登录" : result.message)
+            }
             OpenHomeUnlockFeedback.succeeded()
             notify("已开门：\(resource.name)", kind: .success, prominent: true)
         } catch {
