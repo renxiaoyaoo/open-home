@@ -107,12 +107,12 @@ private struct VehicleDisplayCache: Codable { let vehicles: [VehicleResource]; l
     }
     private func updateLiveStatus(_ value: VehicleSnapshot) async {
         let active = value.state == .ready || value.state == .driving || value.state == .charging
-        let end = value.remainingChargeMinutes.map { Date().addingTimeInterval(TimeInterval($0 * 60)) }
+        let end = value.state == .charging ? value.remainingChargeMinutes.map { Date().addingTimeInterval(TimeInterval($0 * 60)) } : nil
         let detail = value.state == .charging ? value.batteryPercent.map { "电量 \(Int($0))%" } : value.speedKPH.map { "时速 \(Int($0)) km/h" }
         let state = OpenHomeStatusAttributes.ContentState(title: value.name, state: value.state.label, detail: detail, progress: value.state == .charging ? value.batteryPercent.map { $0 / 100 } : nil, expectedEnd: end)
         if active, let activityID, await liveStatus.update(activityID: activityID, state: state) { return }
         else if active { activityID = try? await liveStatus.start(attributes: .init(provider: .auto, resourceID: value.vehicleID, resourceName: value.name), state: state) }
-        else if let activityID { await liveStatus.end(activityID: activityID, state: state); self.activityID = nil }
+        else { await liveStatus.end(provider: .auto, resourceID: value.vehicleID, state: state); activityID = nil }
     }
 }
 
@@ -139,10 +139,9 @@ struct VehicleView: View {
     private func vehicleContent(_ value: VehicleSnapshot) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                moduleTitle(displayName(value)) {
+                moduleTitle(displayName(value), updatedLabel: DisplayCache.label(model.cachedAt)) {
                     if model.vehicles.count > 1 { Menu { ForEach(model.vehicles) { vehicle in Button(vehicle.name) { Task { await model.selectVehicle(vehicle.id) } } } } label: { Image(systemName: "chevron.up.chevron.down") }.accessibilityLabel("选择车辆") }
                 }
-                if let label = DisplayCache.label(model.cachedAt) { Text(label).font(.caption).foregroundStyle(.secondary) }
                 OpenHomePanel {
                     valueRow("状态", value.state.label, tone: statusColor(value.state.label))
                     valueRow("续航", "\(number(value.totalRangeKM)) km", emphasize: true)
@@ -205,9 +204,9 @@ struct VehicleView: View {
             OpenHomePanel { content() }
         }
     }
-    private func moduleTitle(_ title: String, @ViewBuilder trailing: () -> some View) -> some View {
+    private func moduleTitle(_ title: String, updatedLabel: String? = nil, @ViewBuilder trailing: () -> some View) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            OpenHomeResourceTitle(title: title)
+            OpenHomeResourceTitle(title: title, updatedLabel: updatedLabel)
             Spacer()
             trailing().textCase(nil)
         }

@@ -176,11 +176,10 @@ struct GateView: View {
             else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
-                        if let label = DisplayCache.label(model.cachedAt) { Text(label).font(.caption).foregroundStyle(.secondary) }
-                        ForEach(communities, id: \.name) { group in
+                        ForEach(Array(communities.enumerated()), id: \.element.name) { index, group in
                             VStack(alignment: .leading, spacing: 12) {
                                 HStack {
-                                    OpenHomeResourceTitle(title: group.name)
+                                    OpenHomeResourceTitle(title: group.name, updatedLabel: index == 0 ? DisplayCache.label(model.cachedAt) : nil)
                                     Spacer()
                                     Button("全部") { managingCommunity = group.name }.buttonStyle(.bordered)
                                 }

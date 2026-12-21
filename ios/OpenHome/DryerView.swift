@@ -171,8 +171,7 @@ struct DryerView: View {
             if let value = model.snapshot {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        OpenHomeResourceTitle(title: value.name)
-                        if let label = DisplayCache.label(model.cachedAt) { Text(label).font(.caption).foregroundStyle(.secondary) }
+                        OpenHomeResourceTitle(title: value.name, updatedLabel: DisplayCache.label(model.cachedAt))
                         OpenHomePanel {
                             infoRow("状态", value.state.label, tone: statusTone(value.state.label))
                             LabeledContent("剩余") {

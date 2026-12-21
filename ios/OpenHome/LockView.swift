@@ -123,14 +123,13 @@ struct LockView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         HStack {
-                            OpenHomeResourceTitle(title: detail.name ?? model.devices.first(where: { $0.id == model.selectedDeviceID })?.name ?? "智能门锁")
+                            OpenHomeResourceTitle(title: detail.name ?? model.devices.first(where: { $0.id == model.selectedDeviceID })?.name ?? "智能门锁", updatedLabel: DisplayCache.label(model.cachedAt))
                             Spacer()
                             if model.devices.count > 1 {
                                 Menu { ForEach(model.devices) { device in Button(device.name) { Task { await model.select(device.id) } } } } label: { Image(systemName: "chevron.up.chevron.down") }
                                     .accessibilityLabel("选择门锁")
                             }
                         }
-                        if let label = DisplayCache.label(model.cachedAt) { Text(label).font(.caption).foregroundStyle(.secondary) }
                         OpenHomePanel {
                             infoRow("Wi-Fi", detail.wifiName ?? "未知")
                             infoRow("信号", signalQuality(detail.wifiSignal), tone: statusTone(signalQuality(detail.wifiSignal)))

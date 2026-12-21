@@ -578,8 +578,14 @@ struct OpenHomePanel<Content: View>: View {
 
 struct OpenHomeResourceTitle: View {
     let title: String
+    // "更新于 HH:mm" sits beside the device/resource name in every module
+    // (Ren 2026-12-22), not on its own line under the title.
+    var updatedLabel: String? = nil
     var body: some View {
-        Text(title).font(.title3.weight(.semibold)).foregroundStyle(Color.primary).textCase(nil).accessibilityAddTraits(.isHeader)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title).font(.title3.weight(.semibold)).foregroundStyle(Color.primary).textCase(nil).accessibilityAddTraits(.isHeader)
+            if let updatedLabel { Text(updatedLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+        }
     }
 }
 
