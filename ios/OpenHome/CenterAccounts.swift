@@ -197,7 +197,9 @@ struct CenterAccountManagementView: View {
     }
 
     @ViewBuilder private var accountSection: some View {
-        if model.loadingProviders.contains(provider) {
+        // accounts[provider] is nil until the first load finishes: show
+        // loading, not the login/empty state, on the first frame.
+        if model.loadingProviders.contains(provider) || model.accounts[provider] == nil {
             ProgressView().frame(maxWidth: .infinity).padding()
         } else if !currentAccounts.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
@@ -242,7 +244,7 @@ struct CenterAccountManagementView: View {
     private var currentAccounts: [CenterAccount] { model.accounts[provider] ?? [] }
     private var usesCode: Bool { provider == .gate || provider == .living }
     private var shouldShowLogin: Bool {
-        guard !model.loadingProviders.contains(provider) else { return false }
+        guard !model.loadingProviders.contains(provider), model.accounts[provider] != nil else { return false }
         return provider == .gate ? showingLogin || currentAccounts.isEmpty : currentAccounts.isEmpty
     }
 

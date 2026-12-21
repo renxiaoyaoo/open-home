@@ -6,16 +6,19 @@ private struct VehicleDisplayCache: Codable { let vehicles: [VehicleResource]; l
 
 @MainActor @Observable final class VehicleViewModel {
     var vehicles: [VehicleResource] = []; var selectedVehicleID = ""
-    var snapshot: VehicleSnapshot?; var energy: VehicleEnergy?; var isLoading = false; var message: String?; var signedOut = false
+    var snapshot: VehicleSnapshot?; var energy: VehicleEnergy?; var isLoading = false; var hasFinishedInitialLoad = false; var message: String?; var signedOut = false
     var cachedAt: Date?
     private let provider: any VehicleProvider; private let liveStatus: LiveStatusManager; private var activityID: String?
     var refreshInterval: Duration { switch snapshot?.state { case .ready, .driving, .charging: .seconds(5); default: .seconds(30) } }
     init(provider: any VehicleProvider, registrar: (any LiveActivityRegistrar)? = nil) {
         self.provider = provider; liveStatus = LiveStatusManager(registrar: registrar)
+        restoreCacheIfNeeded()
     }
-    func discardDisplayedContent() { vehicles = []; selectedVehicleID = ""; snapshot = nil; energy = nil; message = nil; signedOut = false; cachedAt = nil; DisplayCache.clear("auto") }
+    func discardDisplayedContent() { vehicles = []; selectedVehicleID = ""; snapshot = nil; energy = nil; message = nil; signedOut = false; cachedAt = nil; hasFinishedInitialLoad = true; DisplayCache.clear("auto") }
     private func restoreCacheIfNeeded() {
-        guard snapshot == nil, let cached = DisplayCache.load(VehicleDisplayCache.self, key: "auto") else { return }
+        // Called from init too: first frame shows cache (or loading),
+        // never a flash of the empty state before .task runs.
+        guard !ModuleSessionState.isBlocked(.auto), snapshot == nil, let cached = DisplayCache.load(VehicleDisplayCache.self, key: "auto") else { return }
         vehicles = cached.value.vehicles; snapshot = cached.value.snapshot; energy = cached.value.energy
         selectedVehicleID = cached.value.snapshot.vehicleID; cachedAt = cached.savedAt
     }
@@ -28,7 +31,8 @@ private struct VehicleDisplayCache: Codable { let vehicles: [VehicleResource]; l
         let revision = ModuleSessionState.revision
         guard !ModuleSessionState.isBlocked(.auto) else { clearSignedOut(); return }
         restoreCacheIfNeeded()
-        guard !isLoading else { return }; isLoading = true; defer { isLoading = false }
+        guard !isLoading else { return }; isLoading = true
+        defer { isLoading = false; if !Task.isCancelled { hasFinishedInitialLoad = true } }
         do {
             // 12210141: vehicles/snapshot/detail have no data dependency
             // (snapshot/detail use the server-selected vehicle), so run them
@@ -64,6 +68,7 @@ private struct VehicleDisplayCache: Codable { let vehicles: [VehicleResource]; l
         guard !ModuleSessionState.isBlocked(.auto) else { clearSignedOut(); return }
         restoreCacheIfNeeded()
         guard !isLoading else { return }
+        defer { if !Task.isCancelled { hasFinishedInitialLoad = true } }
         do {
             let value = try await provider.snapshot()
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.auto) else { keepSignedOutState(); return }
@@ -119,7 +124,7 @@ struct VehicleView: View {
         Group {
             if model.signedOut || model.message?.contains("登录") == true { OpenHomeUnavailable(title: "尚未登录", systemImage: "person.crop.circle.badge.xmark", description: model.message) }
             else if let value = model.snapshot { vehicleContent(value) }
-            else if model.isLoading { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else if model.isLoading || !model.hasFinishedInitialLoad { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
             else { OpenHomeUnavailable(title: "暂无车辆", systemImage: "car.side", description: model.message, actionTitle: "重试") { Task { await model.loadDetail() } } }
         }
         .onChange(of: appModel.sessionRevision) { _, _ in model.applySessionChange() }

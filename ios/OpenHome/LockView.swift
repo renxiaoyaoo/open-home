@@ -10,25 +10,25 @@ private struct LockDisplayCache: Codable { let devices: [LockDevice]; let select
     var devices: [LockDevice] = []; var selectedDeviceID = ""; var detail: LockDetail?
     var dynamics: [LockEvent] = []; var security: [LockEvent] = []; var operations: [LockEvent] = []; var captures: [LockCapture] = []
     var cursors: [RecordKind: String] = [:]; var captureCursor: String?; var temporaryPassword: LockTemporaryPassword?
-    var isLoading = false; var loadingMore: String?; var isCreatingPassword = false; var message: String?; var notice: String?
+    var isLoading = false; var hasFinishedInitialLoad = false; var loadingMore: String?; var isCreatingPassword = false; var message: String?; var notice: String?
     var cachedAt: Date?
     private let provider: any LockProvider
     init(provider: any LockProvider) {
         self.provider = provider
+        restoreCacheIfNeeded()
     }
 
     func discardDisplayedContent() {
         devices = []; selectedDeviceID = ""; detail = nil; dynamics = []; security = []; operations = []; captures = []; temporaryPassword = nil; message = nil; notice = nil
-        cachedAt = nil; DisplayCache.clear("lock")
+        cachedAt = nil; hasFinishedInitialLoad = true; DisplayCache.clear("lock")
     }
 
     func load() async {
         let revision = ModuleSessionState.revision
         guard !ModuleSessionState.isBlocked(.lock) else { discardDisplayedContent(); return }
-        if detail == nil, let cached = DisplayCache.load(LockDisplayCache.self, key: "lock") {
-            devices = cached.value.devices; selectedDeviceID = cached.value.selectedDeviceID; detail = cached.value.detail; cachedAt = cached.savedAt
-        }
-        guard !isLoading else { return }; isLoading = true; defer { isLoading = false }
+        restoreCacheIfNeeded()
+        guard !isLoading else { return }; isLoading = true
+        defer { isLoading = false; if !Task.isCancelled { hasFinishedInitialLoad = true } }
         do {
             if devices.isEmpty { devices = try await provider.devices(); selectedDeviceID = devices.first?.id ?? "" }
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.lock) else { discardDisplayedContent(); return }
@@ -67,6 +67,13 @@ private struct LockDisplayCache: Codable { let devices: [LockDevice]; let select
             message = error.localizedDescription
         }
         catch { message = error.localizedDescription }
+    }
+    // Restore synchronously at init so the first frame shows the cache
+    // (or loading), never a flash of the empty state before .task runs.
+    private func restoreCacheIfNeeded() {
+        guard !ModuleSessionState.isBlocked(.lock), detail == nil,
+              let cached = DisplayCache.load(LockDisplayCache.self, key: "lock") else { return }
+        devices = cached.value.devices; selectedDeviceID = cached.value.selectedDeviceID; detail = cached.value.detail; cachedAt = cached.savedAt
     }
     func select(_ id: String) async { guard cachedAt == nil else { message = "数据刷新中，请稍候"; return }; selectedDeviceID = id; detail = nil; dynamics = []; security = []; operations = []; captures = []; cursors = [:]; captureCursor = nil; temporaryPassword = nil; await load() }
     func loadMore(_ kind: RecordKind) async {
@@ -163,7 +170,7 @@ struct LockView: View {
                     }.padding(16)
                 }
                 .background(Color(uiColor: .systemGroupedBackground))
-            } else if model.isLoading { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            } else if model.isLoading || !model.hasFinishedInitialLoad { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
             else { OpenHomeUnavailable(title: "暂无门锁", systemImage: "lock.shield", description: model.message, actionTitle: "重试") { Task { await model.load() } } }
         }
         .safeAreaInset(edge: .bottom) { if let notice = model.notice { OpenHomeNotice(message: notice, kind: .success).padding(16) } }

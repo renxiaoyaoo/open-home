@@ -14,6 +14,7 @@ final class DryerViewModel {
     var parameterValues: [String: Int] = [:]
     var programPresentation: DryerProgram?
     var isLoading = false
+    var hasFinishedInitialLoad = false
     var isOperating = false
     var message: String?
     var cachedAt: Date?
@@ -41,20 +42,19 @@ final class DryerViewModel {
 
     init(provider: any DryerProvider, registrar: (any LiveActivityRegistrar)? = nil) {
         self.provider = provider; liveStatus = LiveStatusManager(registrar: registrar)
+        restoreCacheIfNeeded()
     }
 
-    func discardDisplayedContent() { snapshot = nil; programs = []; message = nil; cachedAt = nil; DisplayCache.clear("living") }
+    func discardDisplayedContent() { snapshot = nil; programs = []; message = nil; cachedAt = nil; hasFinishedInitialLoad = true; DisplayCache.clear("living") }
 
     func refresh(showLoading: Bool = true) async {
         let revision = ModuleSessionState.revision
         guard !ModuleSessionState.isBlocked(.living) else { discardDisplayedContent(); return }
-        if snapshot == nil, let cached = DisplayCache.load(DryerDisplayCache.self, key: "living") {
-            snapshot = cached.value.snapshot; programs = cached.value.programs; parameterValues = cached.value.snapshot.parameters; cachedAt = cached.savedAt
-        }
+        restoreCacheIfNeeded()
         guard !refreshInFlight, !isOperating else { return }
         refreshInFlight = true
         if showLoading { isLoading = true }
-        defer { refreshInFlight = false; if showLoading { isLoading = false } }
+        defer { refreshInFlight = false; if showLoading { isLoading = false }; if !Task.isCancelled { hasFinishedInitialLoad = true } }
         do {
             // 12210141: first load fetches programs concurrently with the
             // snapshot instead of serially after it.
@@ -78,6 +78,13 @@ final class DryerViewModel {
             message = error.localizedDescription
         }
         catch { message = error is URLError ? "无法连接 OpenHome" : error.localizedDescription }
+    }
+    // Restore synchronously at init so the first frame shows the cache
+    // (or loading), never a flash of the empty state before .task runs.
+    private func restoreCacheIfNeeded() {
+        guard !ModuleSessionState.isBlocked(.living), snapshot == nil,
+              let cached = DisplayCache.load(DryerDisplayCache.self, key: "living") else { return }
+        snapshot = cached.value.snapshot; programs = cached.value.programs; parameterValues = cached.value.snapshot.parameters; cachedAt = cached.savedAt
     }
     func select(_ program: DryerProgram) async {
         guard canChangeProgram else { return }
@@ -211,7 +218,7 @@ struct DryerView: View {
                     }.padding(16)
                 }
                 .background(Color(uiColor: .systemGroupedBackground))
-            } else if model.isLoading { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            } else if model.isLoading || !model.hasFinishedInitialLoad { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
             else { OpenHomeUnavailable(title: "暂无干衣机", systemImage: "washer", description: model.message, actionTitle: "重试") { Task { await model.refresh() } } }
         }
         .onChange(of: appModel.sessionRevision) { _, _ in model.discardDisplayedContent() }

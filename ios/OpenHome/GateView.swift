@@ -7,6 +7,7 @@ import UIKit
 final class GateViewModel {
     var resources: [GateResource] = []
     var isLoading = false
+    var hasFinishedInitialLoad = false
     var busyID: String?
     var message: String?
     var passwords: [String: GatePassword] = [:]
@@ -17,6 +18,7 @@ final class GateViewModel {
 
     init(provider: any GateProvider) {
         self.provider = provider
+        restoreCacheIfNeeded()
     }
 
     func discardDisplayedContent() {
@@ -25,6 +27,7 @@ final class GateViewModel {
         passwords = [:]
         needsRelogin = false
         cachedAt = nil
+        hasFinishedInitialLoad = true
         DisplayCache.clear("gate")
     }
 
@@ -32,11 +35,9 @@ final class GateViewModel {
         guard !isLoading else { return }
         let revision = ModuleSessionState.revision
         guard !ModuleSessionState.isBlocked(.gate) else { discardDisplayedContent(); return }
-        if resources.isEmpty, let cached = DisplayCache.load([GateResource].self, key: "gate") {
-            resources = cached.value; cachedAt = cached.savedAt
-        }
+        restoreCacheIfNeeded()
         isLoading = true
-        defer { isLoading = false }
+        defer { isLoading = false; if !Task.isCancelled { hasFinishedInitialLoad = true } }
         do {
             let value = try await provider.resources()
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.gate) else { discardDisplayedContent(); return }
@@ -58,6 +59,14 @@ final class GateViewModel {
         }
         catch is DecodingError { loadFailed("请更新 OpenHome 中心") }
         catch { loadFailed(error.localizedDescription) }
+    }
+
+    // Restore synchronously at init so the first frame shows the cache
+    // (or loading), never a flash of the empty state before .task runs.
+    private func restoreCacheIfNeeded() {
+        guard !ModuleSessionState.isBlocked(.gate), resources.isEmpty,
+              let cached = DisplayCache.load([GateResource].self, key: "gate") else { return }
+        resources = cached.value; cachedAt = cached.savedAt
     }
 
     private func loadFailed(_ value: String) {
@@ -160,7 +169,7 @@ struct GateView: View {
 
     var body: some View {
         Group {
-            if model.isLoading && model.resources.isEmpty { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            if (model.isLoading || !model.hasFinishedInitialLoad) && model.resources.isEmpty { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
             else if model.resources.isEmpty {
                 OpenHomeUnavailable(title: "暂无门禁", systemImage: "door.left.hand.closed", description: model.message, actionTitle: "重试") { Task { await model.load() } }
             }
