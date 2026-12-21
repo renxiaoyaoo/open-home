@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { assertClientAccess, listAccounts, loadProviderSession, removeProviderAccount, saveProviderSession } from "./central";
 import { DirectOpenAutoProvider, type OpenAutoSession } from "./openauto-provider";
+import { isPhoneLikeName } from "./account-name";
 
 export async function readOpenAutoStatus(vehicleId: string, accountId?: string) {
   if (!vehicleId) throw new Error("缺少车辆标识");
@@ -24,7 +25,10 @@ export async function callOpenAuto(operation: string, request: Request) {
     const account = (await listAccounts("openauto")).find((value) => value.id === stored.accountId);
     const storedName = stored.session.displayName?.trim();
     const accountName = account?.displayName?.trim();
-    const displayName = [storedName, accountName, account?.mobileMask].find((value) => value && value !== "OpenAuto 账号" && value !== "已连接账号");
+    // A stored phone-shaped name is a stale login fallback, not a nickname:
+    // ignore it, try the upstream profile route, else show the generic name.
+    let displayName = [storedName, accountName].find((value) => value && value !== "OpenAuto 账号" && value !== "已连接账号" && !isPhoneLikeName(value));
+    if (!displayName) displayName = await provider.profileName().catch(() => undefined) || "OpenAuto 账号";
     return Response.json({ ok: true, data: { accountId: stored.accountId, displayName } });
   }
   if (operation === "bootstrap") return Response.json({ ok: true, data: await provider.bootstrap() });

@@ -496,6 +496,11 @@ test("projects an opaque public door without account or upstream identifiers", (
 test("extracts a bounded account username from personal info", () => {
   assert.equal(personalDisplayName({ data: { userInfo: { nickName: "  小明  " } } }), "小明");
   assert.equal(personalDisplayName({ data: { unknown: true } }), null);
+  // task262: nickname buried in token relations beats a phone-shaped userName,
+  // and a masked phone alone is never returned as a nickname.
+  assert.equal(personalDisplayName({ userName: "13800138000", token: { superBindRelationDtoMap: { brand: { nickName: "小明" } } } }), "小明");
+  assert.equal(personalDisplayName({ nickName: "138****8000" }), null);
+  assert.equal(personalDisplayName({ token: { displayName: "阿明" } }), "阿明");
 });
 
 test("aggregation eligibility comes only from exclusive formal entrance classification", async () => {

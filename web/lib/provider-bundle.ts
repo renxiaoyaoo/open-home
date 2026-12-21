@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 type AccessRoute = "login" | "profile" | "communities" | "homeItems" | "allItems" | "sortItems" | "operate" | "sms";
 type DeviceRoute = "sms" | "login" | "refresh" | "homes" | "devices" | "templateMap" | "templateGet" | "properties" | "action";
 type LockRoute = "loginToken" | "login" | "devices" | "detail" | "securityLogs" | "operationLogs" | "temporaryPasswordCount" | "temporaryPasswordCreate" | "users" | "thumbnail";
-type AutoRoute = "login" | "vehicles" | "latestCondition" | "recentEnergy" | "historicalEnergy" | "climateStatus" | "location";
+type AutoRoute = "login" | "vehicles" | "latestCondition" | "recentEnergy" | "historicalEnergy" | "climateStatus" | "location" | "profile";
 
 export type ProviderBundle = {
   schemaVersion: 1;
@@ -47,7 +47,7 @@ export type ProviderBundle = {
   auto?: {
     baseUrl: string;
     client: Record<string, string>;
-    routes: Record<Exclude<AutoRoute, "location">, string> & Partial<Record<"location", string>>;
+    routes: Record<Exclude<AutoRoute, "location" | "profile">, string> & Partial<Record<"location" | "profile", string>>;
     locationResolver?: { baseUrl: string; key: string };
     codec: {
       tables: Record<string, string>;

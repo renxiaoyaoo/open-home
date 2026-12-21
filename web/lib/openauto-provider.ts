@@ -68,8 +68,19 @@ export class DirectOpenAutoProvider {
     if (String(response.code) !== "0") throw new Error(String(response.message || "账号登录失败"));
     const decoded = aesDecrypt(String(response.respondData || ""), key); const token = (decoded.token || {}) as Json; const relations = (token.superBindRelationDtoMap || {}) as Record<string, Json>; const superId = String(token.superId || ""); const userId = String(relations[targetBrand]?.userId || superId); const signToken = String(token.signToken || ""); const encryToken = String(token.encryToken || token.encryptToken || "");
     if (!userId || !signToken || !encryToken) throw new Error("登录响应缺少会话信息");
-    const displayName = personalDisplayName(decoded) || `${phone.slice(0, 3)}****${phone.slice(-4)}`;
-    return { userId, superId: superId || undefined, signToken, encryToken, displayName };
+    const session: OpenAutoSession = { userId, superId: superId || undefined, signToken, encryToken, displayName: personalDisplayName(decoded) || "OpenAuto 账号" };
+    if (session.displayName === "OpenAuto 账号") session.displayName = await new DirectOpenAutoProvider(session).profileName().catch(() => undefined) || session.displayName;
+    return session;
+  }
+  /** Nickname from the upstream personal-info route, when the bundle
+   * configures one (auto.routes.profile). Login responses do not always
+   * carry nickName; this is the refresh path for those accounts. */
+  async profileName(): Promise<string | undefined> {
+    if (!this.config!.routes.profile) return undefined;
+    const inner = { ...this.inner() }; const built = this.tokenRequest(inner);
+    const response = await this.post(autoRoute("profile"), built.request);
+    if (String(response.code) !== "0") return undefined;
+    return personalDisplayName(aesDecrypt(String(response.respondData || ""), built.contentKey)) || undefined;
   }
   private async rawVehicles() { const inner = { appUiName: "", ...this.inner() }; const built = this.tokenRequest(inner); const response = await this.post(autoRoute("vehicles"), built.request); if (String(response.code) !== "0") throw new OpenAutoUpstreamError(String(response.code ?? "unknown"), String(response.message || "车辆加载失败")); const decoded = aesDecrypt(String(response.respondData || ""), built.contentKey); return vehicleListItems(decoded) as Json[]; }
   private publicVehicles(items: Json[]) { return items.filter((item) => item.vin).map((item) => ({ id: String(item.vin), name: vehicleDisplayName(item) })); }
