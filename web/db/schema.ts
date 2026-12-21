@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const gateAccounts = sqliteTable("accounts", {
   id: text("id").primaryKey(),
@@ -54,6 +54,24 @@ export const liveActivities = sqliteTable("live_activities", {
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 }, (table) => [uniqueIndex("live_activities_device_resource").on(table.deviceId, table.provider, table.resourceId)]);
+
+export const liveActivityPushToStart = sqliteTable("live_activity_push_to_start", {
+  deviceId: text("device_id").primaryKey().references(() => clientDevices.id, { onDelete: "cascade" }),
+  pushToken: text("push_token").notNull(),
+  environment: text("environment").notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+export const liveActivityWatches = sqliteTable("live_activity_watches", {
+  deviceId: text("device_id").notNull().references(() => clientDevices.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(),
+  resourceId: text("resource_id").notNull(),
+  resourceName: text("resource_name").notNull(),
+  startedAt: integer("started_at"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+}, (table) => [primaryKey({ columns: [table.deviceId, table.provider, table.resourceId] })]);
 
 export const guestGrants = sqliteTable("guest_grants", {
   id: text("id").primaryKey(),

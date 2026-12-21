@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, verify } from "node:crypto";
 import test from "node:test";
-import { APNsProviderTokenCache, apnsConfiguration, apnsLiveActivityRequest, createAPNsProviderToken, FetchLiveActivityPushTransport, liveActivityPayload } from "../lib/live-activity-push.ts";
+import { APNsProviderTokenCache, apnsConfiguration, apnsLiveActivityRequest, createAPNsProviderToken, FetchLiveActivityPushTransport, liveActivityPayload, liveActivityStartPayload } from "../lib/live-activity-push.ts";
 
 test("creates an Apple ES256 provider token with the required claims", () => {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
@@ -49,4 +49,14 @@ test("reuses an APNs provider token and refreshes it before Apple expires it", (
   const first = cache.token(configuration, 1_700_000_000);
   assert.equal(cache.token(configuration, 1_700_000_000 + 20 * 60), first);
   assert.notEqual(cache.token(configuration, 1_700_000_000 + 50 * 60), first);
+});
+
+test("builds a push-to-start payload with attributes and alert", () => {
+  const now = new Date("2026-11-04T10:00:00Z");
+  const payload = liveActivityStartPayload({ title: "Dryer", state: "Running", detail: "Bedding" }, { provider: "living", resourceID: "dryer-1", resourceName: "Dryer" }, now);
+  assert.equal(payload.aps.event, "start");
+  assert.equal(payload.aps["attributes-type"], "OpenHomeStatusAttributes");
+  assert.deepEqual(payload.aps.attributes, { provider: "living", resourceID: "dryer-1", resourceName: "Dryer" });
+  assert.deepEqual(payload.aps.alert, { title: "Dryer", body: "Running · Bedding" });
+  assert.equal(payload.aps["content-state"].state, "Running");
 });

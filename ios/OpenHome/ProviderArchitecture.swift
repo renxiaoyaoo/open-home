@@ -11,6 +11,14 @@ protocol ProviderFactory: Sendable {
 protocol LiveActivityRegistrar: Sendable {
     func register(activityID: String, provider: ProviderID, resourceID: String, pushToken: Data) async throws
     func unregister(activityID: String) async
+    // Push-to-start: the server may remotely start the dryer/vehicle
+    // island while the app is closed (Ren 2026-12-22). The token is per
+    // device+attributes type; watches tell the server which resources to
+    // monitor for this device.
+    func registerPushToStart(pushToken: Data) async throws
+    func removePushToStart() async
+    func watch(provider: ProviderID, resourceID: String, resourceName: String) async throws
+    func removeWatch(provider: ProviderID) async
 }
 
 enum DirectLoginMethod: String, CaseIterable, Identifiable, Sendable {

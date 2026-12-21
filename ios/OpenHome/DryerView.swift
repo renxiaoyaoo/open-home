@@ -18,6 +18,7 @@ final class DryerViewModel {
     var isOperating = false
     var message: String?
     var cachedAt: Date?
+    var refreshedAt: Date?
     private let provider: any DryerProvider
     private let liveStatus: LiveStatusManager
     private var refreshInFlight = false
@@ -40,12 +41,12 @@ final class DryerViewModel {
         switch snapshot?.state { case .running, .scheduled: return false; default: return snapshot?.state != .off }
     }
 
-    init(provider: any DryerProvider, registrar: (any LiveActivityRegistrar)? = nil) {
-        self.provider = provider; liveStatus = LiveStatusManager(registrar: registrar)
+    init(provider: any DryerProvider, liveStatus: LiveStatusManager = LiveStatusManager()) {
+        self.provider = provider; self.liveStatus = liveStatus
         restoreCacheIfNeeded()
     }
 
-    func discardDisplayedContent() { snapshot = nil; programs = []; message = nil; cachedAt = nil; hasFinishedInitialLoad = true; DisplayCache.clear("living") }
+    func discardDisplayedContent() { snapshot = nil; programs = []; message = nil; cachedAt = nil; refreshedAt = nil; hasFinishedInitialLoad = true; DisplayCache.clear("living") }
 
     func refresh(showLoading: Bool = true) async {
         let revision = ModuleSessionState.revision
@@ -62,7 +63,7 @@ final class DryerViewModel {
             let value = try await provider.snapshot()
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.living) else { discardDisplayedContent(); return }
             if value.programID != snapshot?.programID { programPresentation = nil }
-            snapshot = value; parameterValues = value.parameters; message = nil; cachedAt = nil
+            snapshot = value; parameterValues = value.parameters; message = nil; cachedAt = nil; refreshedAt = Date()
             DisplayCache.save(DryerDisplayCache(snapshot: value, programs: programs), key: "living")
             await updateLiveStatus(value)
             if let available = await nextPrograms {
@@ -84,7 +85,7 @@ final class DryerViewModel {
     private func restoreCacheIfNeeded() {
         guard !ModuleSessionState.isBlocked(.living), snapshot == nil,
               let cached = DisplayCache.load(DryerDisplayCache.self, key: "living") else { return }
-        snapshot = cached.value.snapshot; programs = cached.value.programs; parameterValues = cached.value.snapshot.parameters; cachedAt = cached.savedAt
+        snapshot = cached.value.snapshot; programs = cached.value.programs; parameterValues = cached.value.snapshot.parameters; cachedAt = cached.savedAt; refreshedAt = cached.savedAt
     }
     func select(_ program: DryerProgram) async {
         guard canChangeProgram else { return }
@@ -129,7 +130,7 @@ final class DryerViewModel {
         guard cachedAt == nil else { message = "数据刷新中，请稍候"; return false }
         guard !isOperating else { return false }
         isOperating = true; defer { isOperating = false }
-        do { try await operation(); try? await Task.sleep(for: extraDelay); let value = try await provider.snapshot(); snapshot = value; message = nil; await updateLiveStatus(value); return true }
+        do { try await operation(); try? await Task.sleep(for: extraDelay); let value = try await provider.snapshot(); snapshot = value; message = nil; refreshedAt = Date(); await updateLiveStatus(value); return true }
         catch { message = error.localizedDescription; return false }
     }
     private func confirmProgram(_ program: DryerProgram) async {
@@ -140,6 +141,9 @@ final class DryerViewModel {
         if snapshot?.programID != program.value { message = "设备未确认程序切换" }
     }
     private func updateLiveStatus(_ value: DryerSnapshot) async {
+        // Keep the server watch current even while idle, so its cron can
+        // push-to-start the island when drying begins with the app closed.
+        await liveStatus.watch(provider: .living, resourceID: value.deviceID, resourceName: value.name)
         let active = value.state == .running || value.state == .scheduled || value.state == .paused
         let remaining = value.remainingMinutes.map { max(0, $0) }
         let total = max(remaining ?? 0, selectedProgram.map { duration(for: $0) } ?? 0)
@@ -155,6 +159,7 @@ final class DryerViewModel {
     }
     func endLiveActivity() async {
         await liveStatus.end(provider: .living, state: .init(title: "干衣机", state: "已结束", detail: nil, progress: nil, expectedEnd: nil))
+        await liveStatus.removeWatch(provider: .living)
     }
 }
 
@@ -171,7 +176,7 @@ struct DryerView: View {
             if let value = model.snapshot {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        OpenHomeResourceTitle(title: value.name, updatedLabel: DisplayCache.label(model.cachedAt))
+                        OpenHomeResourceTitle(title: value.name, refreshedAt: model.refreshedAt)
                         OpenHomePanel {
                             infoRow("状态", value.state.label, tone: statusTone(value.state.label))
                             LabeledContent("剩余") {

@@ -13,6 +13,7 @@ final class GateViewModel {
     var passwords: [String: GatePassword] = [:]
     var needsRelogin = false
     var cachedAt: Date?
+    var refreshedAt: Date?
     private let provider: any GateProvider
     private var messageGeneration = 0
 
@@ -27,6 +28,7 @@ final class GateViewModel {
         passwords = [:]
         needsRelogin = false
         cachedAt = nil
+        refreshedAt = nil
         hasFinishedInitialLoad = true
         DisplayCache.clear("gate")
     }
@@ -43,6 +45,7 @@ final class GateViewModel {
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.gate) else { discardDisplayedContent(); return }
             resources = value
             cachedAt = nil
+            refreshedAt = Date()
             DisplayCache.save(value, key: "gate")
             needsRelogin = false
             if !prominentNotice { message = nil }
@@ -66,7 +69,7 @@ final class GateViewModel {
     private func restoreCacheIfNeeded() {
         guard !ModuleSessionState.isBlocked(.gate), resources.isEmpty,
               let cached = DisplayCache.load([GateResource].self, key: "gate") else { return }
-        resources = cached.value; cachedAt = cached.savedAt
+        resources = cached.value; cachedAt = cached.savedAt; refreshedAt = cached.savedAt
     }
 
     private func loadFailed(_ value: String) {
@@ -137,6 +140,7 @@ final class GateViewModel {
             let value = try await provider.setSelected(resourceHandle: resource.handle, selected: selected)
             guard revision == ModuleSessionState.revision else { discardDisplayedContent(); return }
             resources = value
+            refreshedAt = Date()
             DisplayCache.save(value, key: "gate")
             let actual = value.first { $0.id == resource.id }?.selected
             if actual == selected { notify(selected ? "已加入常用" : "已移出常用", kind: .success) }
@@ -179,7 +183,7 @@ struct GateView: View {
                         ForEach(Array(communities.enumerated()), id: \.element.name) { index, group in
                             VStack(alignment: .leading, spacing: 12) {
                                 HStack {
-                                    OpenHomeResourceTitle(title: group.name, updatedLabel: index == 0 ? DisplayCache.label(model.cachedAt) : nil)
+                                    OpenHomeResourceTitle(title: group.name, refreshedAt: index == 0 ? model.refreshedAt : nil)
                                     Spacer()
                                     Button("全部") { managingCommunity = group.name }.buttonStyle(.bordered)
                                 }

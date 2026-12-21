@@ -53,6 +53,7 @@ final class AppModel {
             if connection?.mode != oldValue?.mode || connection?.centerURL != oldValue?.centerURL || connection?.deviceCredentialID != oldValue?.deviceCredentialID {
                 stopDryerActivity()
                 stopVehicleActivity()
+                liveStatusSession = nil
                 ModuleSessionState.reset()
                 sessionRevision += 1
             }
@@ -61,6 +62,10 @@ final class AppModel {
     var centerState: CenterState = .disconnected
     @ObservationIgnored private var dryerSession: (revision: Int, model: DryerViewModel)?
     @ObservationIgnored private var vehicleSession: (revision: Int, model: VehicleViewModel)?
+    // One LiveStatusManager per session, shared by dryer+vehicle: it owns
+    // the push-to-start token and activityUpdates observation, which must
+    // not be duplicated per module.
+    @ObservationIgnored private var liveStatusSession: (revision: Int, credentialID: String?, manager: LiveStatusManager)?
     var sessionRevision = 0
     let directProviders: DirectProviderRegistry
 
@@ -98,12 +103,16 @@ final class AppModel {
     }
 
     func disconnect(connectionStore: ConnectionStore = ConnectionStore()) {
+        liveStatusSession = nil
         connectionStore.clear()
         connection = nil
         centerState = .disconnected
     }
 
     func disconnectCenter(connectionStore: ConnectionStore = ConnectionStore()) async {
+        if let registrar = providerFactory(connectionStore: connectionStore)?.liveActivityRegistrar() {
+            await registrar.removePushToStart()
+        }
         if let connection, connection.mode == .center, let baseURL = connection.centerURL {
             try? await APIClient(baseURL: baseURL, credential: { try connectionStore.centerToken() }).revokeCenterSession()
         }
@@ -159,7 +168,7 @@ final class AppModel {
         guard enabledModules.contains(.living), !ModuleSessionState.isBlocked(.living) else { return nil }
         if let dryerSession, dryerSession.revision == sessionRevision { return dryerSession.model }
         guard let factory = providerFactory(), let provider = try? factory.dryerProvider() else { return nil }
-        let value = DryerViewModel(provider: provider, registrar: factory.liveActivityRegistrar())
+        let value = DryerViewModel(provider: provider, liveStatus: sharedLiveStatus())
         dryerSession = (sessionRevision, value)
         return value
     }
@@ -178,7 +187,7 @@ final class AppModel {
         guard enabledModules.contains(.auto), !ModuleSessionState.isBlocked(.auto) else { return nil }
         if let vehicleSession, vehicleSession.revision == sessionRevision { return vehicleSession.model }
         guard let factory = providerFactory(), let provider = try? factory.vehicleProvider() else { return nil }
-        let value = VehicleViewModel(provider: provider, registrar: factory.liveActivityRegistrar())
+        let value = VehicleViewModel(provider: provider, liveStatus: sharedLiveStatus())
         vehicleSession = (sessionRevision, value)
         return value
     }
@@ -187,6 +196,15 @@ final class AppModel {
         let previous = vehicleSession?.model
         vehicleSession = nil
         Task { await previous?.endLiveActivity() }
+    }
+
+    func sharedLiveStatus() -> LiveStatusManager {
+        if let liveStatusSession, liveStatusSession.revision == sessionRevision, liveStatusSession.credentialID == connection?.deviceCredentialID {
+            return liveStatusSession.manager
+        }
+        let manager = LiveStatusManager(registrar: providerFactory()?.liveActivityRegistrar())
+        liveStatusSession = (sessionRevision, connection?.deviceCredentialID, manager)
+        return manager
     }
 
     func providerFactory(connectionStore: ConnectionStore = ConnectionStore()) -> (any ProviderFactory)? {

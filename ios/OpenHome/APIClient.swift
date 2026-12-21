@@ -122,6 +122,24 @@ struct RemoteLiveActivityRegistrar: LiveActivityRegistrar {
         let _: Envelope<Acknowledgement>? = try? await client.send("live-activities", method: "DELETE", body: Removal(activityId: activityID))
     }
 
+    func registerPushToStart(pushToken: Data) async throws {
+        let body = PushToStartRegistration(pushToken: pushToken.map { String(format: "%02x", $0) }.joined(), environment: Self.environment)
+        let _: Envelope<Acknowledgement> = try await client.send("live-activities/push-to-start", method: "POST", body: body)
+    }
+
+    func removePushToStart() async {
+        let _: Envelope<Acknowledgement>? = try? await client.request("live-activities/push-to-start", method: "DELETE")
+    }
+
+    func watch(provider: ProviderID, resourceID: String, resourceName: String) async throws {
+        let body = WatchRegistration(provider: provider.rawValue, resourceId: resourceID, resourceName: resourceName)
+        let _: Envelope<Acknowledgement> = try await client.send("live-activities/watches", method: "POST", body: body)
+    }
+
+    func removeWatch(provider: ProviderID) async {
+        let _: Envelope<Acknowledgement>? = try? await client.send("live-activities/watches", method: "DELETE", body: WatchRemoval(provider: provider.rawValue))
+    }
+
     private static var environment: String {
 #if DEBUG
         "sandbox"
@@ -132,7 +150,10 @@ struct RemoteLiveActivityRegistrar: LiveActivityRegistrar {
 
     private struct Registration: Encodable, Sendable { let activityId: String; let provider: String; let resourceId: String; let pushToken: String; let environment: String }
     private struct Removal: Encodable, Sendable { let activityId: String }
-    private struct Acknowledgement: Decodable, Sendable { let activityId: String }
+    private struct PushToStartRegistration: Encodable, Sendable { let pushToken: String; let environment: String }
+    private struct WatchRegistration: Encodable, Sendable { let provider: String; let resourceId: String; let resourceName: String }
+    private struct WatchRemoval: Encodable, Sendable { let provider: String }
+    private struct Acknowledgement: Decodable, Sendable { let activityId: String? }
 }
 
 struct RemoteGateProvider: GateProvider {

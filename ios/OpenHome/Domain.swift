@@ -313,7 +313,11 @@ protocol VehicleProvider: HomeProvider where Snapshot == VehicleSnapshot {
 
 // MARK: - Display cache (12210141 scheme 4: stale-while-revalidate)
 // Last successful first-screen data per module, shown instantly on cold
-// start with an "更新于 HH:mm" label while the network refresh runs.
+// start while the network refresh runs. The name-side "刷新于 HH:mm"
+// label is our own server's refresh time (Ren 2026-12-22), distinct from
+// the in-page 更新时间, which is when the vendor refreshed device info.
+// 刷新于 stays hidden while data is fresh and shows in yellow once the
+// data is over 5 minutes old.
 // Never store passwords, temporary passwords, or capture/record media URLs
 // here. discardDisplayedContent() in each view model clears its entry, so
 // logout / blocked / auth-failure cannot resurrect a previous account.
@@ -330,9 +334,9 @@ enum DisplayCache {
         UserDefaults.standard.set(data, forKey: defaultsKey(key))
     }
     static func clear(_ key: String) { UserDefaults.standard.removeObject(forKey: defaultsKey(key)) }
-    static func label(_ savedAt: Date?) -> String? {
-        guard let savedAt else { return nil }
+    static func refreshLabel(_ refreshedAt: Date?, now: Date = .now) -> String? {
+        guard let refreshedAt, now.timeIntervalSince(refreshedAt) > 5 * 60 else { return nil }
         let formatter = DateFormatter(); formatter.dateFormat = "HH:mm"
-        return "更新于 \(formatter.string(from: savedAt))"
+        return "刷新于 \(formatter.string(from: refreshedAt))"
     }
 }

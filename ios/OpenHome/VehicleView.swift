@@ -8,19 +8,20 @@ private struct VehicleDisplayCache: Codable { let vehicles: [VehicleResource]; l
     var vehicles: [VehicleResource] = []; var selectedVehicleID = ""
     var snapshot: VehicleSnapshot?; var energy: VehicleEnergy?; var isLoading = false; var hasFinishedInitialLoad = false; var message: String?; var signedOut = false
     var cachedAt: Date?
+    var refreshedAt: Date?
     private let provider: any VehicleProvider; private let liveStatus: LiveStatusManager; private var activityID: String?
     var refreshInterval: Duration { switch snapshot?.state { case .ready, .driving, .charging: .seconds(5); default: .seconds(30) } }
-    init(provider: any VehicleProvider, registrar: (any LiveActivityRegistrar)? = nil) {
-        self.provider = provider; liveStatus = LiveStatusManager(registrar: registrar)
+    init(provider: any VehicleProvider, liveStatus: LiveStatusManager = LiveStatusManager()) {
+        self.provider = provider; self.liveStatus = liveStatus
         restoreCacheIfNeeded()
     }
-    func discardDisplayedContent() { vehicles = []; selectedVehicleID = ""; snapshot = nil; energy = nil; message = nil; signedOut = false; cachedAt = nil; hasFinishedInitialLoad = true; DisplayCache.clear("auto") }
+    func discardDisplayedContent() { vehicles = []; selectedVehicleID = ""; snapshot = nil; energy = nil; message = nil; signedOut = false; cachedAt = nil; refreshedAt = nil; hasFinishedInitialLoad = true; DisplayCache.clear("auto") }
     private func restoreCacheIfNeeded() {
         // Called from init too: first frame shows cache (or loading),
         // never a flash of the empty state before .task runs.
         guard !ModuleSessionState.isBlocked(.auto), snapshot == nil, let cached = DisplayCache.load(VehicleDisplayCache.self, key: "auto") else { return }
         vehicles = cached.value.vehicles; snapshot = cached.value.snapshot; energy = cached.value.energy
-        selectedVehicleID = cached.value.snapshot.vehicleID; cachedAt = cached.savedAt
+        selectedVehicleID = cached.value.snapshot.vehicleID; cachedAt = cached.savedAt; refreshedAt = cached.savedAt
     }
     private func saveCache() {
         guard let snapshot else { return }
@@ -42,12 +43,12 @@ private struct VehicleDisplayCache: Codable { let vehicles: [VehicleResource]; l
             async let nextDetail = provider.detail()
             let current = try await nextSnapshot
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.auto) else { keepSignedOutState(); return }
-            snapshot = current; signedOut = false; selectedVehicleID = current.vehicleID; message = nil; cachedAt = nil; await updateLiveStatus(snapshot ?? current)
+            snapshot = current; signedOut = false; selectedVehicleID = current.vehicleID; message = nil; cachedAt = nil; refreshedAt = Date(); await updateLiveStatus(snapshot ?? current)
             vehicles = try await nextVehicles
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.auto) else { keepSignedOutState(); return }
             let value = try await nextDetail
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.auto) else { keepSignedOutState(); return }
-            snapshot = value.summary; signedOut = false; selectedVehicleID = value.summary.vehicleID; energy = value.energy; message = nil; saveCache(); await updateLiveStatus(snapshot ?? value.summary)
+            snapshot = value.summary; signedOut = false; selectedVehicleID = value.summary.vehicleID; energy = value.energy; message = nil; refreshedAt = Date(); saveCache(); await updateLiveStatus(snapshot ?? value.summary)
         } catch is CancellationError { return }
         catch let error as URLError where error.code == .cancelled { return }
         catch let error as APIError {
@@ -60,7 +61,7 @@ private struct VehicleDisplayCache: Codable { let vehicles: [VehicleResource]; l
         guard cachedAt == nil else { message = "数据刷新中，请稍候"; return }
         guard id != selectedVehicleID, !isLoading else { return }
         isLoading = true; defer { isLoading = false }
-        do { try await provider.selectVehicle(id: id); let current = try await provider.snapshot(); selectedVehicleID = id; snapshot = current; signedOut = false; message = nil; await updateLiveStatus(snapshot ?? current); let value = try await provider.detail(); snapshot = value.summary; energy = value.energy; saveCache(); await updateLiveStatus(snapshot ?? value.summary) }
+        do { try await provider.selectVehicle(id: id); let current = try await provider.snapshot(); selectedVehicleID = id; snapshot = current; signedOut = false; message = nil; refreshedAt = Date(); await updateLiveStatus(snapshot ?? current); let value = try await provider.detail(); snapshot = value.summary; energy = value.energy; refreshedAt = Date(); saveCache(); await updateLiveStatus(snapshot ?? value.summary) }
         catch { message = error.localizedDescription }
     }
     func refreshStatus() async {
@@ -72,7 +73,7 @@ private struct VehicleDisplayCache: Codable { let vehicles: [VehicleResource]; l
         do {
             let value = try await provider.snapshot()
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.auto) else { keepSignedOutState(); return }
-            snapshot = value; signedOut = false; message = nil; cachedAt = nil; saveCache(); await updateLiveStatus(snapshot ?? value)
+            snapshot = value; signedOut = false; message = nil; cachedAt = nil; refreshedAt = Date(); saveCache(); await updateLiveStatus(snapshot ?? value)
         }
         catch is CancellationError { return }
         catch let error as URLError where error.code == .cancelled { return }
@@ -106,6 +107,9 @@ private struct VehicleDisplayCache: Codable { let vehicles: [VehicleResource]; l
         keepSignedOutState()
     }
     private func updateLiveStatus(_ value: VehicleSnapshot) async {
+        // Keep the server watch current even while parked, so its cron can
+        // push-to-start the island when the car starts with the app closed.
+        await liveStatus.watch(provider: .auto, resourceID: value.vehicleID, resourceName: value.name)
         let active = value.state == .ready || value.state == .driving || value.state == .charging
         let end = value.state == .charging ? value.remainingChargeMinutes.map { Date().addingTimeInterval(TimeInterval($0 * 60)) } : nil
         let detail = value.state == .charging ? value.batteryPercent.map { "电量 \(Int($0))%" } : value.speedKPH.map { "时速 \(Int($0)) km/h" }
@@ -116,6 +120,7 @@ private struct VehicleDisplayCache: Codable { let vehicles: [VehicleResource]; l
     }
     func endLiveActivity() async {
         await liveStatus.end(provider: .auto, state: .init(title: snapshot?.name ?? "车辆", state: "已结束", detail: nil, progress: nil, expectedEnd: nil))
+        await liveStatus.removeWatch(provider: .auto)
         activityID = nil
     }
 }
@@ -143,7 +148,7 @@ struct VehicleView: View {
     private func vehicleContent(_ value: VehicleSnapshot) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                moduleTitle(displayName(value), updatedLabel: DisplayCache.label(model.cachedAt)) {
+                moduleTitle(displayName(value), refreshedAt: model.refreshedAt) {
                     if model.vehicles.count > 1 { Menu { ForEach(model.vehicles) { vehicle in Button(vehicle.name) { Task { await model.selectVehicle(vehicle.id) } } } } label: { Image(systemName: "chevron.up.chevron.down") }.accessibilityLabel("选择车辆") }
                 }
                 OpenHomePanel {
@@ -208,9 +213,9 @@ struct VehicleView: View {
             OpenHomePanel { content() }
         }
     }
-    private func moduleTitle(_ title: String, updatedLabel: String? = nil, @ViewBuilder trailing: () -> some View) -> some View {
+    private func moduleTitle(_ title: String, refreshedAt: Date? = nil, @ViewBuilder trailing: () -> some View) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            OpenHomeResourceTitle(title: title, updatedLabel: updatedLabel)
+            OpenHomeResourceTitle(title: title, refreshedAt: refreshedAt)
             Spacer()
             trailing().textCase(nil)
         }

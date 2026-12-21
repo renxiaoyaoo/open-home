@@ -590,13 +590,20 @@ struct OpenHomePanel<Content: View>: View {
 
 struct OpenHomeResourceTitle: View {
     let title: String
-    // "更新于 HH:mm" sits beside the device/resource name in every module
-    // (Ren 2026-12-22), not on its own line under the title.
-    var updatedLabel: String? = nil
+    // "刷新于 HH:mm" sits beside the device/resource name in every module
+    // (Ren 2026-12-22): our server's refresh time, not the vendor's
+    // in-page 更新时间. Hidden while fresh, yellow once over 5 minutes old.
+    var refreshedAt: Date? = nil
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title).font(.title3.weight(.semibold)).foregroundStyle(Color.primary).textCase(nil).accessibilityAddTraits(.isHeader)
-            if let updatedLabel { Text(updatedLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            // Re-evaluate periodically so the label appears when the data
+            // crosses 5 minutes even if no refresh happens meanwhile.
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                if let label = DisplayCache.refreshLabel(refreshedAt, now: context.date) {
+                    Text(label).font(.caption.weight(.semibold)).foregroundStyle(.yellow).lineLimit(1)
+                }
+            }
         }
     }
 }

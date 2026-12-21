@@ -14,7 +14,7 @@ test("center storage contains provider sessions and client device identities", a
     const { loadProviderSession, persistProviderSession, publicAccounts, refreshProviderSession, saveProviderSession } = await import("../lib/central.ts");
     const db = await getDb();
     const rows = await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all<{ name: string }>();
-    assert.deepEqual(rows.results.map((row) => row.name), ["accounts", "activation_codes", "client_devices", "guest_attempts", "guest_grants", "live_activities", "provider_leases", "sessions"]);
+    assert.deepEqual(rows.results.map((row) => row.name), ["accounts", "activation_codes", "client_devices", "guest_attempts", "guest_grants", "live_activities", "live_activity_push_to_start", "live_activity_watches", "provider_leases", "sessions"]);
     await saveProviderSession("opendevice", "od-test", "13800138000", "Appliance", { accessToken: "device-token" });
     await saveProviderSession("openlock", "ol-test", "13800138000", "Lock", { token: "lock-token" });
     assert.deepEqual((await loadProviderSession<{ accessToken: string }>("opendevice")).session, { accessToken: "device-token" });
@@ -75,6 +75,34 @@ test("consumes a human-readable activation once and authenticates the issued dev
   assert.deepEqual(await liveActivityTargets("living", "dryer-1"), []);
   const { refreshLiveActivities } = await import("../lib/live-activity-refresh.ts");
   assert.deepEqual(await refreshLiveActivities(), []);
+
+  // Push-to-start: cron remotely starts a watched resource once per
+  // active episode, stays quiet while it runs, and can start again
+  // after the resource goes inactive.
+  const { registerLiveActivityWatch, registerPushToStart } = await import("../lib/live-activities.ts");
+  await registerPushToStart(device.deviceID, { pushToken: "ef".repeat(32), environment: "sandbox" });
+  await registerLiveActivityWatch(device.deviceID, { provider: "living", resourceId: "dryer-1", resourceName: "Dryer" });
+  const startRequests = [];
+  const startTransport = { async send(request) { startRequests.push(request); return { status: 200 }; } };
+  let dryerEvent = "update";
+  const reader = async () => ({ event: dryerEvent, state: { title: "Dryer", state: dryerEvent === "update" ? "Running" : "Finished", detail: "Bedding" } });
+  const first = await refreshLiveActivities(reader, configuration, startTransport);
+  assert.equal(first[0].starts.length, 1);
+  assert.equal(startRequests.length, 1);
+  const startPayload = JSON.parse(startRequests[0].body);
+  assert.equal(startPayload.aps.event, "start");
+  assert.equal(startPayload.aps["attributes-type"], "OpenHomeStatusAttributes");
+  assert.deepEqual(startPayload.aps.attributes, { provider: "living", resourceID: "dryer-1", resourceName: "Dryer" });
+  assert.equal(startRequests[0].headers["apns-priority"], "10");
+  const second = await refreshLiveActivities(reader, configuration, startTransport);
+  assert.equal(second[0].starts.length, 0);
+  assert.equal(startRequests.length, 1);
+  dryerEvent = "end";
+  await refreshLiveActivities(reader, configuration, startTransport);
+  dryerEvent = "update";
+  const third = await refreshLiveActivities(reader, configuration, startTransport);
+  assert.equal(third[0].starts.length, 1);
+  assert.equal(startRequests.length, 2);
   await revokeDevice(device.deviceID);
   assert.deepEqual(await listDevices(), []);
   await assert.rejects(() => authenticateDevice(new Request("https://home.example/api/v1/doors", { headers: { authorization: `Bearer ${device.deviceToken}` } })), /authorization failed/);

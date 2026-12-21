@@ -12,6 +12,7 @@ private struct LockDisplayCache: Codable { let devices: [LockDevice]; let select
     var cursors: [RecordKind: String] = [:]; var captureCursor: String?; var temporaryPassword: LockTemporaryPassword?
     var isLoading = false; var hasFinishedInitialLoad = false; var loadingMore: String?; var isCreatingPassword = false; var message: String?; var notice: String?
     var cachedAt: Date?
+    var refreshedAt: Date?
     private let provider: any LockProvider
     init(provider: any LockProvider) {
         self.provider = provider
@@ -20,7 +21,7 @@ private struct LockDisplayCache: Codable { let devices: [LockDevice]; let select
 
     func discardDisplayedContent() {
         devices = []; selectedDeviceID = ""; detail = nil; dynamics = []; security = []; operations = []; captures = []; temporaryPassword = nil; message = nil; notice = nil
-        cachedAt = nil; hasFinishedInitialLoad = true; DisplayCache.clear("lock")
+        cachedAt = nil; refreshedAt = nil; hasFinishedInitialLoad = true; DisplayCache.clear("lock")
     }
 
     func load() async {
@@ -44,7 +45,7 @@ private struct LockDisplayCache: Codable { let devices: [LockDevice]; let select
             // request still discards displayed content via the outer catch.
             let loadedDetail = try await nextDetail
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.lock) else { discardDisplayedContent(); return }
-            detail = loadedDetail; cursors = [:]; captureCursor = nil; message = nil; cachedAt = nil
+            detail = loadedDetail; cursors = [:]; captureCursor = nil; message = nil; cachedAt = nil; refreshedAt = Date()
             DisplayCache.save(LockDisplayCache(devices: devices, selectedDeviceID: selectedDeviceID, detail: loadedDetail), key: "lock")
             var firstFailure: String?
             func note(_ error: Error) throws {
@@ -73,7 +74,7 @@ private struct LockDisplayCache: Codable { let devices: [LockDevice]; let select
     private func restoreCacheIfNeeded() {
         guard !ModuleSessionState.isBlocked(.lock), detail == nil,
               let cached = DisplayCache.load(LockDisplayCache.self, key: "lock") else { return }
-        devices = cached.value.devices; selectedDeviceID = cached.value.selectedDeviceID; detail = cached.value.detail; cachedAt = cached.savedAt
+        devices = cached.value.devices; selectedDeviceID = cached.value.selectedDeviceID; detail = cached.value.detail; cachedAt = cached.savedAt; refreshedAt = cached.savedAt
     }
     func select(_ id: String) async { guard cachedAt == nil else { message = "数据刷新中，请稍候"; return }; selectedDeviceID = id; detail = nil; dynamics = []; security = []; operations = []; captures = []; cursors = [:]; captureCursor = nil; temporaryPassword = nil; await load() }
     func loadMore(_ kind: RecordKind) async {
@@ -123,7 +124,7 @@ struct LockView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         HStack {
-                            OpenHomeResourceTitle(title: detail.name ?? model.devices.first(where: { $0.id == model.selectedDeviceID })?.name ?? "智能门锁", updatedLabel: DisplayCache.label(model.cachedAt))
+                            OpenHomeResourceTitle(title: detail.name ?? model.devices.first(where: { $0.id == model.selectedDeviceID })?.name ?? "智能门锁", refreshedAt: model.refreshedAt)
                             Spacer()
                             if model.devices.count > 1 {
                                 Menu { ForEach(model.devices) { device in Button(device.name) { Task { await model.select(device.id) } } } } label: { Image(systemName: "chevron.up.chevron.down") }
