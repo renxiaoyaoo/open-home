@@ -41,8 +41,8 @@ final class DryerViewModel {
         switch snapshot?.state { case .running, .scheduled: return false; default: return snapshot?.state != .off }
     }
 
-    init(provider: any DryerProvider, liveStatus: LiveStatusManager = LiveStatusManager()) {
-        self.provider = provider; self.liveStatus = liveStatus
+    init(provider: any DryerProvider, liveStatus: LiveStatusManager? = nil) {
+        self.provider = provider; self.liveStatus = liveStatus ?? LiveStatusManager()
         restoreCacheIfNeeded()
     }
 

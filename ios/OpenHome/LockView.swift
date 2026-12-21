@@ -136,7 +136,7 @@ struct LockView: View {
                             infoRow("信号", signalQuality(detail.wifiSignal), tone: statusTone(signalQuality(detail.wifiSignal)))
                             batteryRow("门锁电量", detail.battery)
                             batteryRow("猫眼电量", detail.cameraBattery)
-                            infoRow("更新时间", detail.batteryUpdatedAt.map { displayTime($0) } ?? "未知")
+                            infoRow("厂商更新时间", detail.batteryUpdatedAt.map { displayTime($0) } ?? "未知")
                         }
                         if let value = model.temporaryPassword {
                             OpenHomePanel {

@@ -11,8 +11,8 @@ private struct VehicleDisplayCache: Codable { let vehicles: [VehicleResource]; l
     var refreshedAt: Date?
     private let provider: any VehicleProvider; private let liveStatus: LiveStatusManager; private var activityID: String?
     var refreshInterval: Duration { switch snapshot?.state { case .ready, .driving, .charging: .seconds(5); default: .seconds(30) } }
-    init(provider: any VehicleProvider, liveStatus: LiveStatusManager = LiveStatusManager()) {
-        self.provider = provider; self.liveStatus = liveStatus
+    init(provider: any VehicleProvider, liveStatus: LiveStatusManager? = nil) {
+        self.provider = provider; self.liveStatus = liveStatus ?? LiveStatusManager()
         restoreCacheIfNeeded()
     }
     func discardDisplayedContent() { vehicles = []; selectedVehicleID = ""; snapshot = nil; energy = nil; message = nil; signedOut = false; cachedAt = nil; refreshedAt = nil; hasFinishedInitialLoad = true; DisplayCache.clear("auto") }
@@ -158,7 +158,7 @@ struct VehicleView: View {
                     fuelRow("油", percent: value.fuelPercent, range: value.fuelRangeKM)
                     locationRow(value)
                     valueRow("信号", connectionLabel(value), tone: statusColor(connectionLabel(value)))
-                    valueRow("更新时间", updateValue)
+                    valueRow("厂商更新时间", updateValue)
                 }
                 vehicleSection("里程") {
                     valueRow("总里程", measure(value.odometerKM, "公里"), emphasize: true)
