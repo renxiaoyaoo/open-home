@@ -1,6 +1,8 @@
 import Observation
 import SwiftUI
 
+private struct DryerDisplayCache: Codable { let snapshot: DryerSnapshot; let programs: [DryerProgram] }
+
 @MainActor
 @Observable
 final class DryerViewModel {
@@ -14,6 +16,7 @@ final class DryerViewModel {
     var isLoading = false
     var isOperating = false
     var message: String?
+    var cachedAt: Date?
     private let provider: any DryerProvider
     private let liveStatus: LiveStatusManager
     private var refreshInFlight = false
@@ -32,7 +35,7 @@ final class DryerViewModel {
         return common.compactMap { id in values.first { $0.value == id } }
     }
     var canChangeProgram: Bool {
-        guard !isOperating else { return false }
+        guard cachedAt == nil, !isOperating else { return false }
         switch snapshot?.state { case .running, .scheduled: return false; default: return snapshot?.state != .off }
     }
 
@@ -40,11 +43,14 @@ final class DryerViewModel {
         self.provider = provider; liveStatus = LiveStatusManager(registrar: registrar)
     }
 
-    func discardDisplayedContent() { snapshot = nil; programs = []; message = nil }
+    func discardDisplayedContent() { snapshot = nil; programs = []; message = nil; cachedAt = nil; DisplayCache.clear("living") }
 
     func refresh(showLoading: Bool = true) async {
         let revision = ModuleSessionState.revision
         guard !ModuleSessionState.isBlocked(.living) else { discardDisplayedContent(); return }
+        if snapshot == nil, let cached = DisplayCache.load(DryerDisplayCache.self, key: "living") {
+            snapshot = cached.value.snapshot; programs = cached.value.programs; parameterValues = cached.value.snapshot.parameters; cachedAt = cached.savedAt
+        }
         guard !refreshInFlight, !isOperating else { return }
         refreshInFlight = true
         if showLoading { isLoading = true }
@@ -56,11 +62,13 @@ final class DryerViewModel {
             let value = try await provider.snapshot()
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.living) else { discardDisplayedContent(); return }
             if value.programID != snapshot?.programID { programPresentation = nil }
-            snapshot = value; parameterValues = value.parameters; message = nil
+            snapshot = value; parameterValues = value.parameters; message = nil; cachedAt = nil
+            DisplayCache.save(DryerDisplayCache(snapshot: value, programs: programs), key: "living")
             await updateLiveStatus(value)
             if let available = await nextPrograms {
                 guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.living) else { discardDisplayedContent(); return }
                 programs = available
+                DisplayCache.save(DryerDisplayCache(snapshot: value, programs: available), key: "living")
                 if let latest = snapshot { await updateLiveStatus(latest) }
             }
         } catch is CancellationError { return }
@@ -111,6 +119,7 @@ final class DryerViewModel {
         program.minutes + ((parameterValues["dry_time_new"] ?? defaultParameters(program)["dry_time_new"]) ?? 0)
     }
     @discardableResult private func operate(extraDelay: Duration = .seconds(1), operation: () async throws -> Void) async -> Bool {
+        guard cachedAt == nil else { message = "数据刷新中，请稍候"; return false }
         guard !isOperating else { return false }
         isOperating = true; defer { isOperating = false }
         do { try await operation(); try? await Task.sleep(for: extraDelay); let value = try await provider.snapshot(); snapshot = value; message = nil; await updateLiveStatus(value); return true }
@@ -156,6 +165,7 @@ struct DryerView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         OpenHomeResourceTitle(title: value.name)
+                        if let label = DisplayCache.label(model.cachedAt) { Text(label).font(.caption).foregroundStyle(.secondary) }
                         OpenHomePanel {
                             infoRow("状态", value.state.label, tone: statusTone(value.state.label))
                             LabeledContent("剩余") {

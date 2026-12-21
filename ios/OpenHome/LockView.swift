@@ -3,12 +3,15 @@ import Observation
 import SwiftUI
 import UIKit
 
+private struct LockDisplayCache: Codable { let devices: [LockDevice]; let selectedDeviceID: String; let detail: LockDetail }
+
 @MainActor @Observable final class LockViewModel {
     enum RecordKind: String, CaseIterable, Identifiable { case dynamics = "锁具动态", security = "告警", operation = "操作记录"; var id: Self { self } }
     var devices: [LockDevice] = []; var selectedDeviceID = ""; var detail: LockDetail?
     var dynamics: [LockEvent] = []; var security: [LockEvent] = []; var operations: [LockEvent] = []; var captures: [LockCapture] = []
     var cursors: [RecordKind: String] = [:]; var captureCursor: String?; var temporaryPassword: LockTemporaryPassword?
     var isLoading = false; var loadingMore: String?; var isCreatingPassword = false; var message: String?; var notice: String?
+    var cachedAt: Date?
     private let provider: any LockProvider
     init(provider: any LockProvider) {
         self.provider = provider
@@ -16,11 +19,15 @@ import UIKit
 
     func discardDisplayedContent() {
         devices = []; selectedDeviceID = ""; detail = nil; dynamics = []; security = []; operations = []; captures = []; temporaryPassword = nil; message = nil; notice = nil
+        cachedAt = nil; DisplayCache.clear("lock")
     }
 
     func load() async {
         let revision = ModuleSessionState.revision
         guard !ModuleSessionState.isBlocked(.lock) else { discardDisplayedContent(); return }
+        if detail == nil, let cached = DisplayCache.load(LockDisplayCache.self, key: "lock") {
+            devices = cached.value.devices; selectedDeviceID = cached.value.selectedDeviceID; detail = cached.value.detail; cachedAt = cached.savedAt
+        }
         guard !isLoading else { return }; isLoading = true; defer { isLoading = false }
         do {
             if devices.isEmpty { devices = try await provider.devices(); selectedDeviceID = devices.first?.id ?? "" }
@@ -37,7 +44,8 @@ import UIKit
             // request still discards displayed content via the outer catch.
             let loadedDetail = try await nextDetail
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.lock) else { discardDisplayedContent(); return }
-            detail = loadedDetail; cursors = [:]; captureCursor = nil; message = nil
+            detail = loadedDetail; cursors = [:]; captureCursor = nil; message = nil; cachedAt = nil
+            DisplayCache.save(LockDisplayCache(devices: devices, selectedDeviceID: selectedDeviceID, detail: loadedDetail), key: "lock")
             var firstFailure: String?
             func note(_ error: Error) throws {
                 if error is CancellationError { throw error }
@@ -60,7 +68,7 @@ import UIKit
         }
         catch { message = error.localizedDescription }
     }
-    func select(_ id: String) async { selectedDeviceID = id; detail = nil; dynamics = []; security = []; operations = []; captures = []; cursors = [:]; captureCursor = nil; temporaryPassword = nil; await load() }
+    func select(_ id: String) async { guard cachedAt == nil else { message = "数据刷新中，请稍候"; return }; selectedDeviceID = id; detail = nil; dynamics = []; security = []; operations = []; captures = []; cursors = [:]; captureCursor = nil; temporaryPassword = nil; await load() }
     func loadMore(_ kind: RecordKind) async {
         guard let cursor = cursors[kind], loadingMore == nil else { return }; loadingMore = kind.rawValue; defer { loadingMore = nil }
         do {
@@ -86,6 +94,7 @@ import UIKit
         Task { try? await Task.sleep(for: .seconds(2.2)); if notice == "已复制" { notice = nil } }
     }
     func createPassword() async {
+        guard cachedAt == nil else { message = "数据刷新中，请稍候"; return }
         guard !selectedDeviceID.isEmpty, !isCreatingPassword else { return }; isCreatingPassword = true; defer { isCreatingPassword = false }
         do { let value = try await provider.createTemporaryPassword(deviceID: selectedDeviceID); temporaryPassword = value; copy(value.password) }
         catch is CancellationError { return }
@@ -114,6 +123,7 @@ struct LockView: View {
                                     .accessibilityLabel("选择门锁")
                             }
                         }
+                        if let label = DisplayCache.label(model.cachedAt) { Text(label).font(.caption).foregroundStyle(.secondary) }
                         OpenHomePanel {
                             infoRow("Wi-Fi", detail.wifiName ?? "未知")
                             infoRow("信号", signalQuality(detail.wifiSignal), tone: statusTone(signalQuality(detail.wifiSignal)))

@@ -11,6 +11,7 @@ final class GateViewModel {
     var message: String?
     var passwords: [String: GatePassword] = [:]
     var needsRelogin = false
+    var cachedAt: Date?
     private let provider: any GateProvider
     private var messageGeneration = 0
 
@@ -23,18 +24,25 @@ final class GateViewModel {
         message = nil
         passwords = [:]
         needsRelogin = false
+        cachedAt = nil
+        DisplayCache.clear("gate")
     }
 
     func load() async {
         guard !isLoading else { return }
         let revision = ModuleSessionState.revision
         guard !ModuleSessionState.isBlocked(.gate) else { discardDisplayedContent(); return }
+        if resources.isEmpty, let cached = DisplayCache.load([GateResource].self, key: "gate") {
+            resources = cached.value; cachedAt = cached.savedAt
+        }
         isLoading = true
         defer { isLoading = false }
         do {
             let value = try await provider.resources()
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.gate) else { discardDisplayedContent(); return }
             resources = value
+            cachedAt = nil
+            DisplayCache.save(value, key: "gate")
             needsRelogin = false
             if !prominentNotice { message = nil }
         }
@@ -60,6 +68,7 @@ final class GateViewModel {
     }
 
     func open(_ resource: GateResource) async {
+        guard cachedAt == nil else { notify("数据刷新中，请稍候"); return }
         guard busyID == nil else { return }
         OpenHomeUnlockFeedback.began()
         busyID = resource.id; defer { busyID = nil }
@@ -82,6 +91,7 @@ final class GateViewModel {
     }
 
     func showPassword(_ resource: GateResource) async {
+        guard cachedAt == nil else { notify("数据刷新中，请稍候"); return }
         guard busyID == nil else { return }
         busyID = resource.id; defer { busyID = nil }
         let revision = ModuleSessionState.revision
@@ -109,6 +119,7 @@ final class GateViewModel {
     }
 
     func setFavorite(_ resource: GateResource, selected: Bool) async {
+        guard cachedAt == nil else { notify("数据刷新中，请稍候"); return }
         guard resource.selected != selected, busyID == nil else { return }
         busyID = resource.id
         defer { busyID = nil }
@@ -117,6 +128,7 @@ final class GateViewModel {
             let value = try await provider.setSelected(resourceHandle: resource.handle, selected: selected)
             guard revision == ModuleSessionState.revision else { discardDisplayedContent(); return }
             resources = value
+            DisplayCache.save(value, key: "gate")
             let actual = value.first { $0.id == resource.id }?.selected
             if actual == selected { notify(selected ? "已加入常用" : "已移出常用", kind: .success) }
             else { notify(actual == true ? "仍为常用" : "未加入常用") }
@@ -155,6 +167,7 @@ struct GateView: View {
             else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
+                        if let label = DisplayCache.label(model.cachedAt) { Text(label).font(.caption).foregroundStyle(.secondary) }
                         ForEach(communities, id: \.name) { group in
                             VStack(alignment: .leading, spacing: 12) {
                                 HStack {

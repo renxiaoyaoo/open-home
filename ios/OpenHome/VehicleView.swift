@@ -2,19 +2,32 @@ import Charts
 import Observation
 import SwiftUI
 
+private struct VehicleDisplayCache: Codable { let vehicles: [VehicleResource]; let snapshot: VehicleSnapshot; let energy: VehicleEnergy? }
+
 @MainActor @Observable final class VehicleViewModel {
     var vehicles: [VehicleResource] = []; var selectedVehicleID = ""
     var snapshot: VehicleSnapshot?; var energy: VehicleEnergy?; var isLoading = false; var message: String?; var signedOut = false
+    var cachedAt: Date?
     private let provider: any VehicleProvider; private let liveStatus: LiveStatusManager; private var activityID: String?
     var refreshInterval: Duration { switch snapshot?.state { case .ready, .driving, .charging: .seconds(5); default: .seconds(30) } }
     init(provider: any VehicleProvider, registrar: (any LiveActivityRegistrar)? = nil) {
         self.provider = provider; liveStatus = LiveStatusManager(registrar: registrar)
     }
-    func discardDisplayedContent() { vehicles = []; selectedVehicleID = ""; snapshot = nil; energy = nil; message = nil; signedOut = false }
+    func discardDisplayedContent() { vehicles = []; selectedVehicleID = ""; snapshot = nil; energy = nil; message = nil; signedOut = false; cachedAt = nil; DisplayCache.clear("auto") }
+    private func restoreCacheIfNeeded() {
+        guard snapshot == nil, let cached = DisplayCache.load(VehicleDisplayCache.self, key: "auto") else { return }
+        vehicles = cached.value.vehicles; snapshot = cached.value.snapshot; energy = cached.value.energy
+        selectedVehicleID = cached.value.snapshot.vehicleID; cachedAt = cached.savedAt
+    }
+    private func saveCache() {
+        guard let snapshot else { return }
+        DisplayCache.save(VehicleDisplayCache(vehicles: vehicles, snapshot: snapshot, energy: energy), key: "auto")
+    }
 
     func loadDetail() async {
         let revision = ModuleSessionState.revision
         guard !ModuleSessionState.isBlocked(.auto) else { clearSignedOut(); return }
+        restoreCacheIfNeeded()
         guard !isLoading else { return }; isLoading = true; defer { isLoading = false }
         do {
             // 12210141: vehicles/snapshot/detail have no data dependency
@@ -25,12 +38,12 @@ import SwiftUI
             async let nextDetail = provider.detail()
             let current = try await nextSnapshot
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.auto) else { keepSignedOutState(); return }
-            snapshot = current; signedOut = false; selectedVehicleID = current.vehicleID; message = nil; await updateLiveStatus(snapshot ?? current)
+            snapshot = current; signedOut = false; selectedVehicleID = current.vehicleID; message = nil; cachedAt = nil; await updateLiveStatus(snapshot ?? current)
             vehicles = try await nextVehicles
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.auto) else { keepSignedOutState(); return }
             let value = try await nextDetail
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.auto) else { keepSignedOutState(); return }
-            snapshot = value.summary; signedOut = false; selectedVehicleID = value.summary.vehicleID; energy = value.energy; message = nil; await updateLiveStatus(snapshot ?? value.summary)
+            snapshot = value.summary; signedOut = false; selectedVehicleID = value.summary.vehicleID; energy = value.energy; message = nil; saveCache(); await updateLiveStatus(snapshot ?? value.summary)
         } catch is CancellationError { return }
         catch let error as URLError where error.code == .cancelled { return }
         catch let error as APIError {
@@ -40,19 +53,21 @@ import SwiftUI
         catch { noteSignedOutMessage(error.localizedDescription); message = error is URLError ? "无法连接 OpenHome" : error.localizedDescription }
     }
     func selectVehicle(_ id: String) async {
+        guard cachedAt == nil else { message = "数据刷新中，请稍候"; return }
         guard id != selectedVehicleID, !isLoading else { return }
         isLoading = true; defer { isLoading = false }
-        do { try await provider.selectVehicle(id: id); let current = try await provider.snapshot(); selectedVehicleID = id; snapshot = current; signedOut = false; message = nil; await updateLiveStatus(snapshot ?? current); let value = try await provider.detail(); snapshot = value.summary; energy = value.energy; await updateLiveStatus(snapshot ?? value.summary) }
+        do { try await provider.selectVehicle(id: id); let current = try await provider.snapshot(); selectedVehicleID = id; snapshot = current; signedOut = false; message = nil; await updateLiveStatus(snapshot ?? current); let value = try await provider.detail(); snapshot = value.summary; energy = value.energy; saveCache(); await updateLiveStatus(snapshot ?? value.summary) }
         catch { message = error.localizedDescription }
     }
     func refreshStatus() async {
         let revision = ModuleSessionState.revision
         guard !ModuleSessionState.isBlocked(.auto) else { clearSignedOut(); return }
+        restoreCacheIfNeeded()
         guard !isLoading else { return }
         do {
             let value = try await provider.snapshot()
             guard revision == ModuleSessionState.revision, !ModuleSessionState.isBlocked(.auto) else { keepSignedOutState(); return }
-            snapshot = value; signedOut = false; message = nil; await updateLiveStatus(snapshot ?? value)
+            snapshot = value; signedOut = false; message = nil; cachedAt = nil; saveCache(); await updateLiveStatus(snapshot ?? value)
         }
         catch is CancellationError { return }
         catch let error as URLError where error.code == .cancelled { return }
@@ -122,6 +137,7 @@ struct VehicleView: View {
                 moduleTitle(displayName(value)) {
                     if model.vehicles.count > 1 { Menu { ForEach(model.vehicles) { vehicle in Button(vehicle.name) { Task { await model.selectVehicle(vehicle.id) } } } } label: { Image(systemName: "chevron.up.chevron.down") }.accessibilityLabel("选择车辆") }
                 }
+                if let label = DisplayCache.label(model.cachedAt) { Text(label).font(.caption).foregroundStyle(.secondary) }
                 OpenHomePanel {
                     valueRow("状态", value.state.label, tone: statusColor(value.state.label))
                     valueRow("续航", "\(number(value.totalRangeKM)) km", emphasize: true)

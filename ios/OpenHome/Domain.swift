@@ -310,3 +310,29 @@ protocol VehicleProvider: HomeProvider where Snapshot == VehicleSnapshot {
     func selectVehicle(id: String) async throws
     func detail() async throws -> VehicleDetailSnapshot
 }
+
+// MARK: - Display cache (12210141 scheme 4: stale-while-revalidate)
+// Last successful first-screen data per module, shown instantly on cold
+// start with an "更新于 HH:mm" label while the network refresh runs.
+// Never store passwords, temporary passwords, or capture/record media URLs
+// here. discardDisplayedContent() in each view model clears its entry, so
+// logout / blocked / auth-failure cannot resurrect a previous account.
+enum DisplayCache {
+    private struct Entry<T: Codable>: Codable { let savedAt: Date; let value: T }
+    private static func defaultsKey(_ key: String) -> String { "displayCache.v1.\(key)" }
+    static func load<T: Codable>(_ type: T.Type, key: String) -> (value: T, savedAt: Date)? {
+        guard let data = UserDefaults.standard.data(forKey: defaultsKey(key)),
+              let entry = try? JSONDecoder().decode(Entry<T>.self, from: data) else { return nil }
+        return (entry.value, entry.savedAt)
+    }
+    static func save<T: Codable>(_ value: T, key: String) {
+        guard let data = try? JSONEncoder().encode(Entry(savedAt: Date(), value: value)) else { return }
+        UserDefaults.standard.set(data, forKey: defaultsKey(key))
+    }
+    static func clear(_ key: String) { UserDefaults.standard.removeObject(forKey: defaultsKey(key)) }
+    static func label(_ savedAt: Date?) -> String? {
+        guard let savedAt else { return nil }
+        let formatter = DateFormatter(); formatter.dateFormat = "HH:mm"
+        return "更新于 \(formatter.string(from: savedAt))"
+    }
+}
