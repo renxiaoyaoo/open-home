@@ -49,7 +49,7 @@ export function autoLiveActivity(summary: VehicleSummary, now = new Date()): Liv
       title: summary.name || "车辆",
       state,
       detail,
-      progress: summary.tractionBatteryPercent !== undefined ? summary.tractionBatteryPercent / 100 : null,
+      progress: charging && summary.tractionBatteryPercent !== undefined ? summary.tractionBatteryPercent / 100 : null,
       expectedEnd: charging ? expectedEnd(now, summary.remainingChargeMinutes) : null,
     },
   };

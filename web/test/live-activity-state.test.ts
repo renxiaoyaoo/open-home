@@ -28,6 +28,14 @@ test("maps the real-time vehicle status to a compact activity", () => {
   assert.deepEqual(snapshot, { event: "update", state: { title: "车辆", state: "充电中", detail: "电量 64%", progress: 0.64, expectedEnd: new Date("2026-11-04T10:35:00Z") } });
 });
 
+test("keeps a started vehicle on the island without a battery progress bar", () => {
+  const snapshot = autoLiveActivity({ id: "vehicle", name: "车辆", powerState: "on", chargingState: "idle", tractionBatteryPercent: 64, speedKph: 0 });
+  assert.equal(snapshot.event, "update");
+  assert.equal(snapshot.state.state, "已启动");
+  assert.equal(snapshot.state.progress, null);
+  assert.equal(snapshot.state.expectedEnd, null);
+});
+
 test("ends a vehicle activity after charging and driving stop", () => {
   assert.equal(autoLiveActivity({ id: "vehicle", name: "车辆", powerState: "off", chargingState: "idle" }).event, "end");
 });

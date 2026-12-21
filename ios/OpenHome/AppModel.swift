@@ -49,8 +49,10 @@ final class AppModel {
     var connection: ConnectionConfiguration? {
         didSet {
             if oldValue?.enabledProviders.contains(.living) == true && connection?.enabledProviders.contains(.living) != true { stopDryerActivity() }
+            if oldValue?.enabledProviders.contains(.auto) == true && connection?.enabledProviders.contains(.auto) != true { stopVehicleActivity() }
             if connection?.mode != oldValue?.mode || connection?.centerURL != oldValue?.centerURL || connection?.deviceCredentialID != oldValue?.deviceCredentialID {
                 stopDryerActivity()
+                stopVehicleActivity()
                 ModuleSessionState.reset()
                 sessionRevision += 1
             }
@@ -58,6 +60,7 @@ final class AppModel {
     }
     var centerState: CenterState = .disconnected
     @ObservationIgnored private var dryerSession: (revision: Int, model: DryerViewModel)?
+    @ObservationIgnored private var vehicleSession: (revision: Int, model: VehicleViewModel)?
     var sessionRevision = 0
     let directProviders: DirectProviderRegistry
 
@@ -137,6 +140,7 @@ final class AppModel {
 
     func discardModuleCache(_ provider: ProviderID, blockReload: Bool = true) {
         if provider == .living { stopDryerActivity() }
+        if provider == .auto { stopVehicleActivity() }
         if blockReload { ModuleSessionState.block(provider) } else { ModuleSessionState.invalidate() }
         sessionRevision += 1
     }
@@ -163,6 +167,25 @@ final class AppModel {
     private func stopDryerActivity() {
         let previous = dryerSession?.model
         dryerSession = nil
+        Task { await previous?.endLiveActivity() }
+    }
+
+    // Shared like the dryer model so RootView can poll vehicle status from
+    // any tab: Live Activity scope is dryer + vehicle only (Ren 2026-12-22),
+    // and the vehicle island must start when the car starts, not only while
+    // the vehicle tab happens to be in front.
+    func vehicleViewModel() -> VehicleViewModel? {
+        guard enabledModules.contains(.auto), !ModuleSessionState.isBlocked(.auto) else { return nil }
+        if let vehicleSession, vehicleSession.revision == sessionRevision { return vehicleSession.model }
+        guard let factory = providerFactory(), let provider = try? factory.vehicleProvider() else { return nil }
+        let value = VehicleViewModel(provider: provider, registrar: factory.liveActivityRegistrar())
+        vehicleSession = (sessionRevision, value)
+        return value
+    }
+
+    private func stopVehicleActivity() {
+        let previous = vehicleSession?.model
+        vehicleSession = nil
         Task { await previous?.endLiveActivity() }
     }
 

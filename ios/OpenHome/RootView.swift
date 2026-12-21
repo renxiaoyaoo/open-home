@@ -106,6 +106,18 @@ struct RootView: View {
                 await dryer.refresh(showLoading: false)
             }
         }
+        .task(id: "\(model.sessionRevision)-\(scenePhase)-\(model.enabledModules.contains(.auto))-\(model.selectedModule == .auto)") {
+            // Vehicle island from any tab (dryer parity). The vehicle tab
+            // itself runs loadDetail + refresh, so skip polling there to
+            // avoid duplicate snapshot requests.
+            guard scenePhase == .active, model.selectedModule != .auto, let vehicle = model.vehicleViewModel() else { return }
+            await vehicle.refreshStatus()
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: vehicle.refreshInterval) } catch { return }
+                guard !Task.isCancelled else { return }
+                await vehicle.refreshStatus()
+            }
+        }
         .task(id: model.connection?.deviceCredentialID) { await model.validateCenter(deviceName: DeviceDisplayName.current) }
         .onOpenURL { url in Task { await open(url) } }
         .alert("无法连接 OpenHome", isPresented: Binding(get: { activationError != nil }, set: { if !$0 { activationError = nil } })) {
@@ -476,7 +488,7 @@ private struct ProviderModuleView: View {
     }
 
     @ViewBuilder private var autoContent: some View {
-        if let provider = try? factory.vehicleProvider() { VehicleView(provider: provider, registrar: factory.liveActivityRegistrar()) } else { authenticationFallback }
+        if let vehicle = appModel.vehicleViewModel() { VehicleView(model: vehicle) } else { authenticationFallback }
     }
 
     @ViewBuilder private var lockContent: some View {

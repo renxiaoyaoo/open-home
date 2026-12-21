@@ -114,12 +114,16 @@ private struct VehicleDisplayCache: Codable { let vehicles: [VehicleResource]; l
         else if active { activityID = try? await liveStatus.start(attributes: .init(provider: .auto, resourceID: value.vehicleID, resourceName: value.name), state: state) }
         else { await liveStatus.end(provider: .auto, resourceID: value.vehicleID, state: state); activityID = nil }
     }
+    func endLiveActivity() async {
+        await liveStatus.end(provider: .auto, state: .init(title: snapshot?.name ?? "车辆", state: "已结束", detail: nil, progress: nil, expectedEnd: nil))
+        activityID = nil
+    }
 }
 
 struct VehicleView: View {
     @Environment(AppModel.self) private var appModel
     @State private var model: VehicleViewModel; @Environment(\.scenePhase) private var scenePhase
-    init(provider: any VehicleProvider, registrar: (any LiveActivityRegistrar)? = nil) { _model = State(initialValue: VehicleViewModel(provider: provider, registrar: registrar)) }
+    init(model: VehicleViewModel) { _model = State(initialValue: model) }
     var body: some View {
         Group {
             if model.signedOut || model.message?.contains("登录") == true { OpenHomeUnavailable(title: "尚未登录", systemImage: "person.crop.circle.badge.xmark", description: model.message) }
