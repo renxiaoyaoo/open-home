@@ -83,7 +83,6 @@ final class GateViewModel {
     }
 
     func open(_ resource: GateResource) async {
-        guard cachedAt == nil else { notify("数据刷新中，请稍候"); return }
         guard busyID == nil else { return }
         OpenHomeUnlockFeedback.began()
         busyID = resource.id; defer { busyID = nil }
@@ -106,7 +105,6 @@ final class GateViewModel {
     }
 
     func showPassword(_ resource: GateResource) async {
-        guard cachedAt == nil else { notify("数据刷新中，请稍候"); return }
         guard busyID == nil else { return }
         busyID = resource.id; defer { busyID = nil }
         let revision = ModuleSessionState.revision
@@ -134,7 +132,6 @@ final class GateViewModel {
     }
 
     func setFavorite(_ resource: GateResource, selected: Bool) async {
-        guard cachedAt == nil else { notify("数据刷新中，请稍候"); return }
         guard resource.selected != selected, busyID == nil else { return }
         busyID = resource.id
         defer { busyID = nil }
@@ -211,6 +208,9 @@ struct GateView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+                    // Task 431: opening the top-right menu must not grey
+                    // this button via the inactive control state.
+                    .environment(\.controlActiveState, .active)
                 }
             }.padding(16)
         }

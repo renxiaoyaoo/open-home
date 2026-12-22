@@ -68,6 +68,11 @@ private struct LockDisplayCache: Codable { let devices: [LockDevice]; let select
             message = error.localizedDescription
         }
         catch { message = error.localizedDescription }
+        if pendingSelectReload {
+            pendingSelectReload = false
+            isLoading = false
+            await load()
+        }
     }
     // Restore synchronously at init so the first frame shows the cache
     // (or loading), never a flash of the empty state before .task runs.
@@ -76,7 +81,14 @@ private struct LockDisplayCache: Codable { let devices: [LockDevice]; let select
               let cached = DisplayCache.load(LockDisplayCache.self, key: "lock") else { return }
         devices = cached.value.devices; selectedDeviceID = cached.value.selectedDeviceID; detail = cached.value.detail; cachedAt = cached.savedAt; refreshedAt = cached.savedAt
     }
-    func select(_ id: String) async { guard cachedAt == nil else { message = "数据刷新中，请稍候"; return }; selectedDeviceID = id; detail = nil; dynamics = []; security = []; operations = []; captures = []; cursors = [:]; captureCursor = nil; temporaryPassword = nil; await load() }
+    private var pendingSelectReload = false
+    func select(_ id: String) async {
+        // Task 431: cached data stays operable while a background refresh
+        // runs; if a load is in flight, reload once it finishes instead
+        // of refusing the tap.
+        selectedDeviceID = id; detail = nil; dynamics = []; security = []; operations = []; captures = []; cursors = [:]; captureCursor = nil; temporaryPassword = nil
+        if isLoading { pendingSelectReload = true } else { await load() }
+    }
     func loadMore(_ kind: RecordKind) async {
         guard let cursor = cursors[kind], loadingMore == nil else { return }; loadingMore = kind.rawValue; defer { loadingMore = nil }
         do {
@@ -102,7 +114,6 @@ private struct LockDisplayCache: Codable { let devices: [LockDevice]; let select
         Task { try? await Task.sleep(for: .seconds(2.2)); if notice == "已复制" { notice = nil } }
     }
     func createPassword() async {
-        guard cachedAt == nil else { message = "数据刷新中，请稍候"; return }
         guard !selectedDeviceID.isEmpty, !isCreatingPassword else { return }; isCreatingPassword = true; defer { isCreatingPassword = false }
         do { let value = try await provider.createTemporaryPassword(deviceID: selectedDeviceID); temporaryPassword = value; copy(value.password) }
         catch is CancellationError { return }

@@ -210,68 +210,44 @@ private struct ConnectionMenuView: View {
     @Environment(AppModel.self) private var model
     @Binding var confirmingDisconnect: Bool
     @Binding var confirmingDirectLogout: Bool
-    @State private var showingConnectionMenu = false
-    @State private var pendingAction: Action?
     @State private var showingModuleSettings = false
     @State private var showingSelfTest = false
-    private enum Action { case disconnect, signOut, selfTest }
 
     var body: some View {
-        Button("连接管理", systemImage: "ellipsis.circle") { showingModuleSettings = false; showingConnectionMenu = true }
-            .labelStyle(.iconOnly)
-            .sheet(isPresented: $showingSelfTest) { OpenHomeSelfTestView().environment(model) }
-            .popover(isPresented: $showingConnectionMenu) {
-                Group {
-                    if showingModuleSettings {
-                        ModuleManagementView().frame(width: 320, height: 440)
-                    } else { menuContent }
-                }
-                .presentationCompactAdaptation(.popover)
-                .onDisappear {
-                    let action = pendingAction; pendingAction = nil
-                    switch action {
-                    case .disconnect: confirmingDisconnect = true
-                    case .signOut: confirmingDirectLogout = true
-                    // Present the sheet only after the popover has fully
-                    // dismissed; presenting both from the same button at
-                    // once made the self-test exit as soon as it opened.
-                    case .selfTest: showingSelfTest = true
-                    case nil: break
-                    }
-                }
-            }
-    }
-
-    private var menuContent: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // Task 431: native Menu instead of a popover. Presenting the
+        // popover put the underlying page in the inactive control state,
+        // greying the prominent temporary-gate button; a pull-down menu
+        // leaves the page appearance (and its controls) untouched.
+        Menu {
             if case .connected(let session) = model.centerState {
-                HStack(spacing: 8) {
-                    Image(systemName: "iphone").foregroundStyle(.secondary)
-                    Text(session.deviceName).font(.body.weight(.semibold)).lineLimit(1)
-                    Text("#" + String(session.deviceId.suffix(4)).uppercased()).font(.caption.monospaced()).foregroundStyle(.secondary).fixedSize()
-                }.padding(.vertical, 4)
-                Divider()
+                Label(session.deviceName + " #" + String(session.deviceId.suffix(4)).uppercased(),
+                      systemImage: "iphone")
             } else if case .unavailable = model.centerState {
-                Button { showingConnectionMenu = false; Task { await model.validateCenter() } } label: {
-                    Label("检查连接", systemImage: "arrow.clockwise").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                Button { Task { await model.validateCenter() } } label: {
+                    Label("检查连接", systemImage: "arrow.clockwise")
                 }
-            } else if model.centerState == .revoked { Text("连接已失效").foregroundStyle(.secondary) }
+            } else if model.centerState == .revoked {
+                Label("连接已失效", systemImage: "exclamationmark.triangle")
+            }
             if model.connection?.mode == .direct {
-                Button(role: .destructive) { pendingAction = .signOut; showingConnectionMenu = false } label: {
-                    Label("退出账号", systemImage: "rectangle.portrait.and.arrow.right").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                Button(role: .destructive) { confirmingDirectLogout = true } label: {
+                    Label("退出账号", systemImage: "rectangle.portrait.and.arrow.right")
                 }
             }
-            Button { pendingAction = .selfTest; showingConnectionMenu = false } label: {
-                Label("自测", systemImage: "stethoscope").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            Button { showingSelfTest = true } label: {
+                Label("自测", systemImage: "stethoscope")
             }
             Button { showingModuleSettings = true } label: {
-                Label("管理模块", systemImage: "square.grid.2x2").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                Label("管理模块", systemImage: "square.grid.2x2")
             }
-            Button(role: .destructive) { pendingAction = .disconnect; showingConnectionMenu = false } label: {
-                Label("断开连接", systemImage: "rectangle.portrait.and.arrow.right").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            }.foregroundStyle(.red)
+            Button(role: .destructive) { confirmingDisconnect = true } label: {
+                Label("断开连接", systemImage: "rectangle.portrait.and.arrow.right")
+            }
+        } label: {
+            Label("连接管理", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
         }
-        .buttonStyle(.plain).padding(12).frame(width: 280).fixedSize(horizontal: false, vertical: true)
+        .sheet(isPresented: $showingSelfTest) { OpenHomeSelfTestView().environment(model) }
+        .sheet(isPresented: $showingModuleSettings) { ModuleManagementView() }
     }
 }
 
@@ -826,6 +802,8 @@ private struct OpenHomeSelfTestView: View {
             model.enabledModules.map(\.tabTitle).joined(separator: ","))
         log("gate-interface", model.enabledModules.contains(.gate),
             "enabled-only, no open action")
+        log("gate-widget-cache", !GateWidgetStore.loadGates().isEmpty,
+            GateWidgetStore.diagnostic())
         await model.validateCenter(deviceName: DeviceDisplayName.current)
         switch model.centerState {
         case .connected(let s): log("center-validate", true, s.deviceName)

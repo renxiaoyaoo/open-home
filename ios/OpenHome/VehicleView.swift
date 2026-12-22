@@ -58,7 +58,6 @@ private struct VehicleDisplayCache: Codable { let vehicles: [VehicleResource]; l
         catch { noteSignedOutMessage(error.localizedDescription); message = error is URLError ? "无法连接 OpenHome" : error.localizedDescription }
     }
     func selectVehicle(_ id: String) async {
-        guard cachedAt == nil else { message = "数据刷新中，请稍候"; return }
         guard id != selectedVehicleID, !isLoading else { return }
         isLoading = true; defer { isLoading = false }
         do { try await provider.selectVehicle(id: id); let current = try await provider.snapshot(); selectedVehicleID = id; snapshot = current; signedOut = false; message = nil; refreshedAt = Date(); await updateLiveStatus(snapshot ?? current); let value = try await provider.detail(); snapshot = value.summary; energy = value.energy; refreshedAt = Date(); saveCache(); await updateLiveStatus(snapshot ?? value.summary) }

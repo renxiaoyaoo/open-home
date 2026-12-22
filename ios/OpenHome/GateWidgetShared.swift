@@ -99,6 +99,20 @@ enum GateWidgetStore {
         return attempt.key
     }
 
+    /// Task 431 diagnostic: is this build Full (App Group entitled) or
+    /// Free (widget can never read the app cache), is the group container
+    /// reachable, and how many gates are in the shared cache right now?
+    static func diagnostic() -> String {
+#if OPENHOME_FULL_CAPABILITIES
+        let flavour = "Full"
+#else
+        let flavour = "Free"
+#endif
+        let container = FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: "group.org.openhome.app")
+        return "build=\(flavour) appGroupContainer=\(container != nil ? "ok" : "nil") cachedGates=\(loadGates().count)"
+    }
+
     static func clear() {
         defaults.removeObject(forKey: gatesKey)
         defaults.removeObject(forKey: outcomeKey)

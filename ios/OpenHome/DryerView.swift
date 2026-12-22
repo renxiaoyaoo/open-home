@@ -37,7 +37,7 @@ final class DryerViewModel {
         return common.compactMap { id in values.first { $0.value == id } }
     }
     var canChangeProgram: Bool {
-        guard cachedAt == nil, !isOperating else { return false }
+        guard !isOperating else { return false }
         switch snapshot?.state { case .running, .scheduled: return false; default: return snapshot?.state != .off }
     }
 
@@ -127,7 +127,6 @@ final class DryerViewModel {
         program.minutes + ((parameterValues["dry_time_new"] ?? defaultParameters(program)["dry_time_new"]) ?? 0)
     }
     @discardableResult private func operate(extraDelay: Duration = .seconds(1), operation: () async throws -> Void) async -> Bool {
-        guard cachedAt == nil else { message = "数据刷新中，请稍候"; return false }
         guard !isOperating else { return false }
         isOperating = true; defer { isOperating = false }
         do { try await operation(); try? await Task.sleep(for: extraDelay); let value = try await provider.snapshot(); snapshot = value; message = nil; refreshedAt = Date(); await updateLiveStatus(value); return true }
