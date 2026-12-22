@@ -23,17 +23,21 @@ struct OpenGateWidgetProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<OpenGateWidgetEntry>) -> Void) {
         let current = entry()
-        // No polling: refresh only when the app/intent reloads timelines,
-        // plus one future entry so a success/failure state returns to idle.
+        // Self-heal (task 431): ask again in ~15 minutes instead of
+        // .never, so a timeline generated while the shared cache was
+        // still empty recovers on its own even if an app-side reload is
+        // missed. A success/failure outcome still returns to idle via
+        // one future entry at its expiry.
+        let refresh = current.date.addingTimeInterval(15 * 60)
         if let outcome = current.outcome {
             let expiry = outcome.date.addingTimeInterval(5 * 60)
             if expiry > current.date {
                 let idle = OpenGateWidgetEntry(date: expiry, gates: current.gates, outcome: nil)
-                completion(Timeline(entries: [current, idle], policy: .never))
+                completion(Timeline(entries: [current, idle], policy: .after(max(refresh, expiry))))
                 return
             }
         }
-        completion(Timeline(entries: [current], policy: .never))
+        completion(Timeline(entries: [current], policy: .after(refresh)))
     }
 
     private func entry() -> OpenGateWidgetEntry {
@@ -182,7 +186,7 @@ private struct OpenGateWidgetView: View {
                 Image(systemName: "lock")
                 Text("开门").font(.caption2.weight(.semibold))
             }
-            .accessibilityLabel("打开 OpenHome 完成连接")
+            .accessibilityLabel("打开 OpenHome 门禁页，连接后门会自动显示")
         }
     }
 
@@ -212,11 +216,11 @@ private struct OpenGateWidgetView: View {
         } else {
             HStack(spacing: 8) {
                 Image(systemName: "lock")
-                Text("打开 OpenHome 完成连接")
+                Text("打开 OpenHome 门禁页，门会自动显示")
                     .font(.caption.weight(.semibold))
                     .lineLimit(2)
             }
-            .accessibilityLabel("打开 OpenHome 完成连接")
+            .accessibilityLabel("打开 OpenHome 门禁页，连接后门会自动显示")
         }
     }
 
@@ -229,13 +233,13 @@ private struct OpenGateWidgetView: View {
                 .font(.headline.weight(.bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-            Text("连接中心并选常用门后，这里点按开门")
+            Text("点按打开门禁页，连接后门会自动显示在这里；点星标可设常用")
                 .font(.caption)
                 .opacity(0.85)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(Self.cream)
-        .accessibilityLabel("打开 OpenHome 完成连接")
+        .accessibilityLabel("打开 OpenHome 门禁页，连接后门会自动显示")
     }
 
     private func recentOutcome(for gate: GateWidgetGate) -> GateWidgetOutcome? {

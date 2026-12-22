@@ -34,15 +34,29 @@ enum GateWidgetStore {
     }
 
     static func saveGates(_ resources: [GateResource]) {
-        let gates = resources
-            .filter(\.selected)
+        // Favourites first; when none are selected fall back to every gate
+        // so the widget still shows doors instead of a dead empty state
+        // (task 431: Ren added the widget and saw no doors at all).
+        let favourites = resources.filter(\.selected)
+        let visible = (favourites.isEmpty ? resources : favourites)
             .sorted { $0.name < $1.name }
+        let gates = visible
             .map { GateWidgetGate(id: $0.id, handle: $0.handle, name: $0.name, communityName: $0.communityName) }
-        guard gates != loadGates() else { return }
-        if let data = try? JSONEncoder().encode(gates) {
+        if gates != loadGates(), let data = try? JSONEncoder().encode(gates) {
             defaults.set(data, forKey: gatesKey)
         }
+        // Always reload, even when the cached value is unchanged: the
+        // widget timeline may have been generated while the cache was
+        // still empty, and skipping the reload left it stuck on the
+        // empty state until manually removed and re-added (task 431).
         WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
+    }
+
+    /// Wake every widget timeline so a widget added (or left showing a
+    /// stale empty state) re-reads the shared cache. Called when the app
+    /// comes to the foreground, before the self-heal fetch below.
+    static func reloadAllTimelines() {
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     static func loadGates() -> [GateWidgetGate] {

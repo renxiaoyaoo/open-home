@@ -119,6 +119,21 @@ struct RootView: View {
             }
         }
         .task(id: model.connection?.deviceCredentialID) { await model.validateCenter(deviceName: DeviceDisplayName.current) }
+        .task(id: "\(model.sessionRevision)-\(scenePhase)-\(model.enabledModules.contains(.gate))") {
+            // Widget self-heal (task 431): a newly added widget reads only
+            // the App Group cache, which used to be written solely by the
+            // gate tab, so it could sit on the empty state indefinitely.
+            // On every foregrounding, wake widget timelines and refresh
+            // the cache in the background (once per activation, silent on
+            // failure) without requiring a visit to the gate tab.
+            guard scenePhase == .active, model.enabledModules.contains(.gate),
+                  !ModuleSessionState.isBlocked(.gate) else { return }
+            GateWidgetStore.reloadAllTimelines()
+            guard let factory = model.providerFactory(),
+                  let provider = try? factory.gateProvider(),
+                  let resources = try? await provider.resources() else { return }
+            GateWidgetStore.saveGates(resources)
+        }
         .onOpenURL { url in Task { await open(url) } }
         .alert("无法连接 OpenHome", isPresented: Binding(get: { activationError != nil }, set: { if !$0 { activationError = nil } })) {
             Button("好") { activationError = nil }
