@@ -208,9 +208,6 @@ struct GateView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
-                    // Task 431: opening the top-right menu must not grey
-                    // this button via the inactive control state.
-                    .environment(\.controlActiveState, .active)
                 }
             }.padding(16)
         }
