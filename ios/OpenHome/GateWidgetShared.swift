@@ -25,12 +25,29 @@ enum GateWidgetStore {
     private static let outcomeKey = "gateWidget.outcome.v1"
     private static let attemptPrefix = "gateWidget.attempt.v1."
 
-    // App Group suite in both flavours: Free carries the App Group +
-    // Keychain Sharing entitlements (free provisioning allows both;
-    // only aps-environment/push needs the paid program, task 431).
-    // Falls back to .standard if the group container is unavailable.
+    // Full: App Group suite. Free: .standard only (an unentitled suite
+    // would be a per-process container the widget cannot see); the
+    // shared Keychain access group below is the Free sharing channel
+    // for gates/outcome/attempts (task 431: Free+App Group signed
+    // build failed provisioning via the fixed entry, rc=65).
     private static var defaults: UserDefaults {
+#if OPENHOME_FULL_CAPABILITIES
         UserDefaults(suiteName: "group.org.openhome.app") ?? .standard
+#else
+        .standard
+#endif
+    }
+
+    private static let keychain = KeychainStore()
+
+    private static func store(_ data: Data, forKey key: String) {
+        try? keychain.save(data, account: key)
+        defaults.set(data, forKey: key)
+    }
+
+    private static func storedData(forKey key: String) -> Data? {
+        if let data = try? keychain.read(account: key) { return data }
+        return defaults.data(forKey: key)
     }
 
     static func saveGates(_ resources: [GateResource], reloadTimeline: Bool = true) {
@@ -43,7 +60,7 @@ enum GateWidgetStore {
         let gates = visible
             .map { GateWidgetGate(id: $0.id, handle: $0.handle, name: $0.name, communityName: $0.communityName) }
         if gates != loadGates(), let data = try? JSONEncoder().encode(gates) {
-            defaults.set(data, forKey: gatesKey)
+            store(data, forKey: gatesKey)
         }
         // Always reload, even when the cached value is unchanged: the
         // widget timeline may have been generated while the cache was
@@ -64,7 +81,7 @@ enum GateWidgetStore {
     }
 
     static func loadGates() -> [GateWidgetGate] {
-        guard let data = defaults.data(forKey: gatesKey),
+        guard let data = storedData(forKey: gatesKey),
               let gates = try? JSONDecoder().decode([GateWidgetGate].self, from: data) else { return [] }
         return gates
     }
@@ -76,13 +93,13 @@ enum GateWidgetStore {
     static func saveOutcome(gateID: String, status: GateWidgetOutcome.Status) {
         let outcome = GateWidgetOutcome(gateID: gateID, status: status, date: Date())
         if let data = try? JSONEncoder().encode(outcome) {
-            defaults.set(data, forKey: outcomeKey)
+            store(data, forKey: outcomeKey)
         }
         WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
     }
 
     static func loadOutcome() -> GateWidgetOutcome? {
-        guard let data = defaults.data(forKey: outcomeKey) else { return nil }
+        guard let data = storedData(forKey: outcomeKey) else { return nil }
         return try? JSONDecoder().decode(GateWidgetOutcome.self, from: data)
     }
 
@@ -91,14 +108,14 @@ enum GateWidgetStore {
     static func idempotencyKey(for gateID: String) -> String {
         struct Attempt: Codable { let key: String; let date: Date }
         let storageKey = attemptPrefix + gateID
-        if let data = defaults.data(forKey: storageKey),
+        if let data = storedData(forKey: storageKey),
            let attempt = try? JSONDecoder().decode(Attempt.self, from: data),
            Date().timeIntervalSince(attempt.date) < 10 {
             return attempt.key
         }
         let attempt = Attempt(key: UUID().uuidString, date: Date())
         if let data = try? JSONEncoder().encode(attempt) {
-            defaults.set(data, forKey: storageKey)
+            store(data, forKey: storageKey)
         }
         return attempt.key
     }
@@ -114,10 +131,13 @@ enum GateWidgetStore {
 #endif
         let container = FileManager.default
             .containerURL(forSecurityApplicationGroupIdentifier: "group.org.openhome.app")
-        return "build=\(flavour) appGroupContainer=\(container != nil ? "ok" : "nil") cachedGates=\(loadGates().count)"
+        let keychainGates = (try? keychain.read(account: gatesKey)) != nil
+        return "build=\(flavour) appGroupContainer=\(container != nil ? "ok" : "nil") keychainGates=\(keychainGates ? "ok" : "nil") cachedGates=\(loadGates().count)"
     }
 
     static func clear() {
+        try? keychain.delete(account: gatesKey)
+        try? keychain.delete(account: outcomeKey)
         defaults.removeObject(forKey: gatesKey)
         defaults.removeObject(forKey: outcomeKey)
         WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)

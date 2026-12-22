@@ -7,10 +7,14 @@ struct ConnectionStore {
     private let tokenAccount = "center.device-token"
 
     init() {
-        // Shared suite in both flavours (Free carries App Group +
-        // Keychain Sharing; only push needs paid, task 431). Legacy
-        // .standard config from pre-group builds migrates below.
+        // Full: App Group suite. Free: .standard + shared-Keychain
+        // mirror of the config (task 431). Legacy .standard config
+        // migrates to the suite below; load() backfills the keychain.
+#if OPENHOME_FULL_CAPABILITIES
         let shared = UserDefaults(suiteName: "group.org.openhome.app") ?? .standard
+#else
+        let shared = UserDefaults.standard
+#endif
         if shared.data(forKey: configurationKey) == nil,
            let legacy = UserDefaults.standard.data(forKey: configurationKey) {
             shared.set(legacy, forKey: configurationKey)
@@ -22,27 +26,39 @@ struct ConnectionStore {
     func saveCenter(_ result: ActivationClient.Result) throws -> ConnectionConfiguration {
         try keychain.save(Data(result.deviceToken.utf8), account: tokenAccount)
         let configuration = ConnectionConfiguration(mode: .center, centerURL: result.baseURL, deviceCredentialID: result.deviceID, enabledProviders: Set(ProviderID.allCases))
-        defaults.set(try JSONEncoder().encode(configuration), forKey: configurationKey)
+        try save(configuration)
         return configuration
     }
 
     func load() -> ConnectionConfiguration? {
-        guard let data = defaults.data(forKey: configurationKey) else { return nil }
+        if let data = defaults.data(forKey: configurationKey),
+           let configuration = try? JSONDecoder().decode(ConnectionConfiguration.self, from: data) {
+            // Backfill the shared-keychain mirror for the widget (Free
+            // has no App Group to read this defaults value through).
+            if (try? keychain.read(account: configurationKey)) == nil {
+                try? keychain.save(data, account: configurationKey)
+            }
+            return configuration
+        }
+        guard let data = try? keychain.read(account: configurationKey) else { return nil }
         return try? JSONDecoder().decode(ConnectionConfiguration.self, from: data)
     }
 
     func saveDirect(providers: Set<ProviderID>) throws -> ConnectionConfiguration {
         let configuration = ConnectionConfiguration(mode: .direct, centerURL: nil, deviceCredentialID: nil, enabledProviders: providers)
-        defaults.set(try JSONEncoder().encode(configuration), forKey: configurationKey)
+        try save(configuration)
         return configuration
     }
 
     func save(_ configuration: ConnectionConfiguration) throws {
-        defaults.set(try JSONEncoder().encode(configuration), forKey: configurationKey)
+        let data = try JSONEncoder().encode(configuration)
+        defaults.set(data, forKey: configurationKey)
+        try? keychain.save(data, account: configurationKey)
     }
 
     func clear() {
         defaults.removeObject(forKey: configurationKey)
+        try? keychain.delete(account: configurationKey)
         try? keychain.delete(account: tokenAccount)
     }
 
