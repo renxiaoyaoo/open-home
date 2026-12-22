@@ -9,6 +9,7 @@ final class GateViewModel {
     var isLoading = false
     var hasFinishedInitialLoad = false
     var busyID: String?
+    var openedAt: [String: Date] = [:]
     var message: String?
     var passwords: [String: GatePassword] = [:]
     var needsRelogin = false
@@ -96,12 +97,22 @@ final class GateViewModel {
                 throw APIError.server(status: 400, message: needsRelogin ? "门禁账号登录已过期，请到连接管理重新登录" : result.message)
             }
             OpenHomeUnlockFeedback.succeeded()
+            openedAt[resource.id] = Date()
+            GateWidgetStore.saveOutcome(gateID: resource.id, status: .success)
             notify("已开门：\(resource.name)", kind: .success, prominent: true)
         } catch {
             guard revision == ModuleSessionState.revision else { return }
             OpenHomeUnlockFeedback.failed()
+            GateWidgetStore.saveOutcome(gateID: resource.id, status: .failure)
             notify(error.localizedDescription, kind: .error, prominent: true)
         }
+    }
+
+    /// Lock icon state (Ren design feedback): open lock for 30
+    /// seconds after a successful open, locked otherwise.
+    func isOpened(_ resource: GateResource, at date: Date = Date()) -> Bool {
+        guard let opened = openedAt[resource.id] else { return false }
+        return date.timeIntervalSince(opened) < 30
     }
 
     func showPassword(_ resource: GateResource) async {
@@ -242,13 +253,17 @@ struct GateView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
                 Button { Task { await model.open(resource) } } label: {
-                    HStack(spacing: 12) {
-                        if model.busyID == resource.id { ProgressView() }
-                        else { Image(systemName: "door.left.hand.open") }
-                        Text(resource.name).font(.headline).multilineTextAlignment(.leading)
-                        Spacer(minLength: 8)
-                        Text("开门")
-                    }.frame(maxWidth: .infinity, minHeight: 44)
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        HStack(spacing: 12) {
+                            if model.busyID == resource.id { ProgressView() }
+                            else {
+                                Image(systemName: model.isOpened(resource, at: context.date) ? "lock.open.fill" : "lock.fill")
+                                    .foregroundStyle(model.isOpened(resource, at: context.date) ? Color.green : Color.openHomeAccent)
+                            }
+                            Text(resource.name).font(.headline).multilineTextAlignment(.leading)
+                            Spacer(minLength: 8)
+                        }.frame(maxWidth: .infinity, minHeight: 44)
+                    }
                 }
                 .buttonStyle(.bordered).controlSize(.large)
                 .disabled(model.busyID != nil)
@@ -327,8 +342,8 @@ private struct GateManagementView: View {
         HStack(spacing: 12) {
             Button { Task { await model.open(resource) } } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "door.left.hand.open")
-                        .foregroundStyle(.secondary).frame(width: 28)
+                    Image(systemName: model.isOpened(resource) ? "lock.open.fill" : "lock.fill")
+                        .foregroundStyle(model.isOpened(resource) ? Color.green : Color.secondary).frame(width: 28)
                     Text(resource.name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
                     Spacer(minLength: 8)
                 }

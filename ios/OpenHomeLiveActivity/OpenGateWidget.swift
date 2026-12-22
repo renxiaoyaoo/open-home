@@ -1,3 +1,4 @@
+import UIKit
 import AppIntents
 import SwiftUI
 import WidgetKit
@@ -48,7 +49,7 @@ struct OpenGateWidgetProvider: TimelineProvider {
         // one future entry at its expiry.
         let refresh = current.date.addingTimeInterval(15 * 60)
         if let outcome = current.outcome {
-            let expiry = outcome.date.addingTimeInterval(5 * 60)
+            let expiry = outcome.date.addingTimeInterval(30)
             if expiry > current.date {
                 let idle = OpenGateWidgetEntry(date: expiry, gates: current.gates, outcome: nil)
                 return Timeline(entries: [current, idle], policy: .after(max(refresh, expiry)))
@@ -67,20 +68,24 @@ struct OpenGateWidget: Widget {
         StaticConfiguration(kind: GateWidgetStore.widgetKind, provider: OpenGateWidgetProvider()) { entry in
             OpenGateWidgetView(entry: entry)
         }
-        .configurationDisplayName("开门")
-        .description("点按直接打开常用门禁，不打开 App。")
+        .configurationDisplayName("门禁")
+        .description("点按门禁图标直接打开，不打开 App。")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
     }
 }
 
 private struct OpenGateWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var colorScheme
     let entry: OpenGateWidgetEntry
 
-    private static let pine = Color(red: 0.09, green: 0.25, blue: 0.23)
-    private static let pineLight = Color(red: 0.16, green: 0.42, blue: 0.38)
-    private static let cream = Color(red: 0.96, green: 0.93, blue: 0.88)
-    private static let amber = Color(red: 0.95, green: 0.66, blue: 0.23)
+    // Same visual language as the app (RootView tokens): grouped
+    // background, secondary grouped surface, warm taupe accent.
+    private var accent: Color {
+        colorScheme == .dark
+            ? Color(red: 0.78, green: 0.74, blue: 0.68)
+            : Color(red: 0.435, green: 0.396, blue: 0.349)
+    }
 
     var body: some View {
         Group {
@@ -99,111 +104,87 @@ private struct OpenGateWidgetView: View {
             if family == .accessoryCircular || family == .accessoryRectangular {
                 Color.clear
             } else {
-                LinearGradient(colors: [Self.pine, Self.pineLight], startPoint: .topLeading, endPoint: .bottomTrailing)
+                Color(uiColor: .systemGroupedBackground)
             }
         }
         .widgetURL(URL(string: "openhome://module/gate"))
     }
 
+    // One gate column: lock icon, gate name, community name. No
+    // action text (Ren design feedback, task 431 slice 6).
+    private func gateColumn(_ gate: GateWidgetGate, iconSize: CGFloat) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol(for: gate))
+                .font(.system(size: iconSize, weight: .semibold))
+                .foregroundStyle(iconColor(for: gate))
+                .frame(width: iconSize * 2, height: iconSize * 2)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
+            Text(gate.name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.8)
+            if let community = gate.communityName {
+                Text(community)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+    }
+
     @ViewBuilder private var small: some View {
         if let gate = entry.gates.first {
             Button(intent: OpenGateIntent(gateID: gate.id)) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(gate.communityName ?? gate.name)
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer(minLength: 0)
-                    Image(systemName: symbol(for: gate))
-                        .font(.system(size: 34, weight: .semibold))
-                        .foregroundStyle(Self.amber)
-                    Text(statusText(for: gate))
-                        .font(.title3.weight(.bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    if gate.communityName != nil {
-                        Text(gate.name)
-                            .font(.caption)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                            .opacity(0.85)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .foregroundStyle(Self.cream)
-                .contentShape(Rectangle())
+                gateColumn(gate, iconSize: 26)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("打开\(gate.name)")
-            .accessibilityValue(statusText(for: gate))
+            .accessibilityValue(accessibilityStatus(for: gate))
         } else {
             emptyState
         }
     }
 
+    // Medium: gates share the width equally, side by side.
     @ViewBuilder private var medium: some View {
         if entry.gates.isEmpty {
             emptyState
         } else {
-            VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 ForEach(entry.gates.prefix(4)) { gate in
                     Button(intent: OpenGateIntent(gateID: gate.id)) {
-                        HStack(spacing: 10) {
-                            Image(systemName: symbol(for: gate))
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(Self.amber)
-                                .frame(width: 24)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(gate.name)
-                                    .font(.subheadline.weight(.semibold))
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                                if let community = gate.communityName {
-                                    Text(community)
-                                        .font(.caption2)
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
-                                        .opacity(0.8)
-                                }
-                            }
-                            Spacer(minLength: 4)
-                            Text(statusText(for: gate))
-                                .font(.caption.weight(.semibold))
-                                .lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-                        .foregroundStyle(Self.cream)
-                        .contentShape(Rectangle())
+                        gateColumn(gate, iconSize: 20)
                     }
                     .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityLabel("打开\(gate.name)")
-                    .accessibilityValue(statusText(for: gate))
+                    .accessibilityValue(accessibilityStatus(for: gate))
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
     @ViewBuilder private var accessoryCircular: some View {
         if let gate = entry.gates.first {
             Button(intent: OpenGateIntent(gateID: gate.id)) {
-                VStack(spacing: 1) {
-                    Image(systemName: symbol(for: gate))
-                        .font(.title3.weight(.semibold))
-                    Text("开门")
-                        .font(.caption2.weight(.semibold))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle())
+                Image(systemName: symbol(for: gate))
+                    .font(.title2.weight(.semibold))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("打开\(gate.name)")
+            .accessibilityValue(accessibilityStatus(for: gate))
         } else {
-            VStack(spacing: 1) {
-                Image(systemName: "lock")
-                Text("开门").font(.caption2.weight(.semibold))
-            }
-            .accessibilityLabel("打开 OpenHome 门禁页，连接后门会自动显示")
+            Image(systemName: "lock.fill")
+                .font(.title2.weight(.semibold))
+                .accessibilityLabel("打开 OpenHome 门禁页，连接后门会自动显示")
         }
     }
 
@@ -218,9 +199,12 @@ private struct OpenGateWidgetView: View {
                             .font(.headline)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                        Text(statusText(for: gate))
-                            .font(.caption)
-                            .lineLimit(1)
+                        if let community = gate.communityName {
+                            Text(community)
+                                .font(.caption)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
                     }
                     Spacer(minLength: 0)
                 }
@@ -229,10 +213,10 @@ private struct OpenGateWidgetView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("打开\(gate.name)")
-            .accessibilityValue(statusText(for: gate))
+            .accessibilityValue(accessibilityStatus(for: gate))
         } else {
             HStack(spacing: 8) {
-                Image(systemName: "lock")
+                Image(systemName: "lock.fill")
                 Text("打开 OpenHome 门禁页，门会自动显示")
                     .font(.caption.weight(.semibold))
                     .lineLimit(2)
@@ -242,44 +226,49 @@ private struct OpenGateWidgetView: View {
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: "lock")
+        VStack(spacing: 6) {
+            Image(systemName: "lock.fill")
                 .font(.title2.weight(.semibold))
-                .foregroundStyle(Self.amber)
+                .foregroundStyle(accent)
             Text("打开 OpenHome")
                 .font(.headline.weight(.bold))
+                .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text("点按打开门禁页，连接后门会自动显示在这里；点星标可设常用")
                 .font(.caption)
-                .opacity(0.85)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .foregroundStyle(Self.cream)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityLabel("打开 OpenHome 门禁页，连接后门会自动显示")
     }
 
     private func recentOutcome(for gate: GateWidgetGate) -> GateWidgetOutcome? {
         guard let outcome = entry.outcome, outcome.gateID == gate.id,
-              entry.date.timeIntervalSince(outcome.date) < 5 * 60 else { return nil }
+              entry.date.timeIntervalSince(outcome.date) < 30 else { return nil }
         return outcome
     }
 
+    // Locked before opening, open lock for 30 seconds after a
+    // successful open, then back to locked (timeline entry at +30s).
     private func symbol(for gate: GateWidgetGate) -> String {
+        recentOutcome(for: gate)?.status == .success ? "lock.open.fill" : "lock.fill"
+    }
+
+    private func iconColor(for gate: GateWidgetGate) -> Color {
         switch recentOutcome(for: gate)?.status {
-        case .success: "checkmark.circle.fill"
-        case .failure: "exclamationmark.triangle.fill"
-        case nil: "lock.open.fill"
+        case .success: .green
+        case .failure: .red
+        case nil: accent
         }
     }
 
-    private func statusText(for gate: GateWidgetGate) -> String {
-        guard let outcome = recentOutcome(for: gate) else { return "开门" }
-        switch outcome.status {
-        case .success:
-            return "已开门 \(outcome.date.formatted(date: .omitted, time: .shortened))"
-        case .failure:
-            return "未成功，点按重试"
+    private func accessibilityStatus(for gate: GateWidgetGate) -> String {
+        switch recentOutcome(for: gate)?.status {
+        case .success: "已打开"
+        case .failure: "未成功，点按重试"
+        case nil: "已锁"
         }
     }
 }
