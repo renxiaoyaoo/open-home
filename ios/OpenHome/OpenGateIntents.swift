@@ -78,7 +78,7 @@ struct OpenHomeShortcuts: AppShortcutsProvider {
 }
 #endif
 
-private enum OpenHomeIntentEnvironment {
+enum OpenHomeIntentEnvironment {
     static func gateProvider() throws -> any GateProvider {
         let store = ConnectionStore()
         guard let connection = store.load() else { throw OpenHomeIntentError.missingConnection }

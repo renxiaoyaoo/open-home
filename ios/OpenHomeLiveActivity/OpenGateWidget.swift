@@ -22,6 +22,24 @@ struct OpenGateWidgetProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<OpenGateWidgetEntry>) -> Void) {
+        // Task 431 Free path: if the shared cache is empty (widget added
+        // before the app ever wrote it), fetch gates directly with the
+        // shared connection + keychain token instead of showing the
+        // empty state until the app is opened.
+        if GateWidgetStore.loadGates().isEmpty {
+            Task {
+                if let provider = try? OpenHomeIntentEnvironment.gateProvider(),
+                   let resources = try? await provider.resources() {
+                    GateWidgetStore.saveGates(resources, reloadTimeline: false)
+                }
+                completion(timeline())
+            }
+            return
+        }
+        completion(timeline())
+    }
+
+    private func timeline() -> Timeline<OpenGateWidgetEntry> {
         let current = entry()
         // Self-heal (task 431): ask again in ~15 minutes instead of
         // .never, so a timeline generated while the shared cache was
@@ -33,11 +51,10 @@ struct OpenGateWidgetProvider: TimelineProvider {
             let expiry = outcome.date.addingTimeInterval(5 * 60)
             if expiry > current.date {
                 let idle = OpenGateWidgetEntry(date: expiry, gates: current.gates, outcome: nil)
-                completion(Timeline(entries: [current, idle], policy: .after(max(refresh, expiry))))
-                return
+                return Timeline(entries: [current, idle], policy: .after(max(refresh, expiry)))
             }
         }
-        completion(Timeline(entries: [current], policy: .after(refresh)))
+        return Timeline(entries: [current], policy: .after(refresh))
     }
 
     private func entry() -> OpenGateWidgetEntry {

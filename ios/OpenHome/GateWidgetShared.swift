@@ -25,15 +25,15 @@ enum GateWidgetStore {
     private static let outcomeKey = "gateWidget.outcome.v1"
     private static let attemptPrefix = "gateWidget.attempt.v1."
 
+    // App Group suite in both flavours: Free carries the App Group +
+    // Keychain Sharing entitlements (free provisioning allows both;
+    // only aps-environment/push needs the paid program, task 431).
+    // Falls back to .standard if the group container is unavailable.
     private static var defaults: UserDefaults {
-#if OPENHOME_FULL_CAPABILITIES
         UserDefaults(suiteName: "group.org.openhome.app") ?? .standard
-#else
-        .standard
-#endif
     }
 
-    static func saveGates(_ resources: [GateResource]) {
+    static func saveGates(_ resources: [GateResource], reloadTimeline: Bool = true) {
         // Favourites first; when none are selected fall back to every gate
         // so the widget still shows doors instead of a dead empty state
         // (task 431: Ren added the widget and saw no doors at all).
@@ -49,7 +49,11 @@ enum GateWidgetStore {
         // widget timeline may have been generated while the cache was
         // still empty, and skipping the reload left it stuck on the
         // empty state until manually removed and re-added (task 431).
-        WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
+        // The widget's own timeline fetch passes reloadTimeline: false
+        // because it is already producing the fresh entry.
+        if reloadTimeline {
+            WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
+        }
     }
 
     /// Wake every widget timeline so a widget added (or left showing a
@@ -99,9 +103,9 @@ enum GateWidgetStore {
         return attempt.key
     }
 
-    /// Task 431 diagnostic: is this build Full (App Group entitled) or
-    /// Free (widget can never read the app cache), is the group container
-    /// reachable, and how many gates are in the shared cache right now?
+    /// Task 431 diagnostic: build flavour, is the App Group container
+    /// reachable (Free now carries the entitlement too), and how many
+    /// gates are in the shared cache right now?
     static func diagnostic() -> String {
 #if OPENHOME_FULL_CAPABILITIES
         let flavour = "Full"

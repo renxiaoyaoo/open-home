@@ -10,9 +10,21 @@ struct KeychainStore: Sendable {
         return value
     }
 
+    /// Pre-sharing builds stored items in the app's default access group
+    /// (<team>.org.openhome.app). Derive it from the shared group so
+    /// migration reads/deletes target that group explicitly; an
+    /// unspecified-group delete could also remove the just-migrated
+    /// shared item (task 431).
+    private var legacyAccessGroup: String? {
+        guard let accessGroup, accessGroup.hasSuffix(".org.openhome.shared") else { return nil }
+        return String(accessGroup.dropLast(".org.openhome.shared".count)) + ".org.openhome.app"
+    }
+
     private func query(account: String, shared: Bool = true) -> [String: Any] {
         var value: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
-        if shared, let accessGroup { value[kSecAttrAccessGroup as String] = accessGroup }
+        if let group = shared ? accessGroup : legacyAccessGroup {
+            value[kSecAttrAccessGroup as String] = group
+        }
         return value
     }
 

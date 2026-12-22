@@ -7,11 +7,10 @@ struct ConnectionStore {
     private let tokenAccount = "center.device-token"
 
     init() {
-#if OPENHOME_FULL_CAPABILITIES
+        // Shared suite in both flavours (Free carries App Group +
+        // Keychain Sharing; only push needs paid, task 431). Legacy
+        // .standard config from pre-group builds migrates below.
         let shared = UserDefaults(suiteName: "group.org.openhome.app") ?? .standard
-#else
-        let shared = UserDefaults.standard
-#endif
         if shared.data(forKey: configurationKey) == nil,
            let legacy = UserDefaults.standard.data(forKey: configurationKey) {
             shared.set(legacy, forKey: configurationKey)
