@@ -3,7 +3,9 @@ import Foundation
 
 struct OpenGateOptionsProvider: DynamicOptionsProvider {
     func results() async throws -> IntentItemCollection<String> {
-        let items = try await OpenHomeIntentEnvironment.gateProvider().resources()
+        let resources = try await OpenHomeIntentEnvironment.gateProvider().resources()
+        GateWidgetStore.saveGates(resources)
+        let items = resources
             .filter(\.selected)
             .sorted { ($0.selected ? 0 : 1, $0.name) < ($1.selected ? 0 : 1, $1.name) }
             .map { gate in
@@ -29,15 +31,41 @@ struct OpenGateIntent: AppIntent {
 
     @Parameter(title: "门禁", optionsProvider: OpenGateOptionsProvider()) var gateID: String
 
+    init() {}
+    init(gateID: String) { self.gateID = gateID }
+
     func perform() async throws -> some IntentResult {
         let provider = try OpenHomeIntentEnvironment.gateProvider()
-        guard let gate = try await provider.resources().first(where: { $0.id == gateID }) else { throw OpenHomeIntentError.gateUnavailable }
-        let result = try await provider.open(resourceHandle: gate.handle, idempotencyKey: UUID().uuidString)
-        guard result.ok else { throw OpenHomeIntentError.openFailed(result.message) }
-        return .result(dialog: "已开门：\(gate.name)")
+        let idempotencyKey = GateWidgetStore.idempotencyKey(for: gateID)
+        do {
+            // Fast path: one request using the handle cached in the App
+            // Group by the app. Fall back to a fresh list only when the
+            // cached handle is gone server-side (404).
+            if let cached = GateWidgetStore.gate(id: gateID) {
+                do {
+                    let result = try await provider.open(resourceHandle: cached.handle, idempotencyKey: idempotencyKey)
+                    guard result.ok else { throw OpenHomeIntentError.openFailed(result.message) }
+                    GateWidgetStore.saveOutcome(gateID: gateID, status: .success)
+                    return .result(dialog: "已开门：\(cached.name)")
+                } catch let error as APIError {
+                    guard case .server(let status, _) = error, status == 404 else { throw error }
+                }
+            }
+            let resources = try await provider.resources()
+            GateWidgetStore.saveGates(resources)
+            guard let gate = resources.first(where: { $0.id == gateID }) else { throw OpenHomeIntentError.gateUnavailable }
+            let result = try await provider.open(resourceHandle: gate.handle, idempotencyKey: idempotencyKey)
+            guard result.ok else { throw OpenHomeIntentError.openFailed(result.message) }
+            GateWidgetStore.saveOutcome(gateID: gateID, status: .success)
+            return .result(dialog: "已开门：\(gate.name)")
+        } catch {
+            GateWidgetStore.saveOutcome(gateID: gateID, status: .failure)
+            throw error
+        }
     }
 }
 
+#if !OPENHOME_WIDGET_EXTENSION
 struct OpenHomeShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -48,6 +76,7 @@ struct OpenHomeShortcuts: AppShortcutsProvider {
         )
     }
 }
+#endif
 
 private enum OpenHomeIntentEnvironment {
     static func gateProvider() throws -> any GateProvider {

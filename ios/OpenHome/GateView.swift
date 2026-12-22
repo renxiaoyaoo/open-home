@@ -31,6 +31,7 @@ final class GateViewModel {
         refreshedAt = nil
         hasFinishedInitialLoad = true
         DisplayCache.clear("gate")
+        GateWidgetStore.clear()
     }
 
     func load() async {
@@ -47,6 +48,7 @@ final class GateViewModel {
             cachedAt = nil
             refreshedAt = Date()
             DisplayCache.save(value, key: "gate")
+            GateWidgetStore.saveGates(value)
             needsRelogin = false
             if !prominentNotice { message = nil }
         }
@@ -70,6 +72,7 @@ final class GateViewModel {
         guard !ModuleSessionState.isBlocked(.gate), resources.isEmpty,
               let cached = DisplayCache.load([GateResource].self, key: "gate") else { return }
         resources = cached.value; cachedAt = cached.savedAt; refreshedAt = cached.savedAt
+        GateWidgetStore.saveGates(cached.value)
     }
 
     private func loadFailed(_ value: String) {
@@ -142,6 +145,7 @@ final class GateViewModel {
             resources = value
             refreshedAt = Date()
             DisplayCache.save(value, key: "gate")
+            GateWidgetStore.saveGates(value)
             let actual = value.first { $0.id == resource.id }?.selected
             if actual == selected { notify(selected ? "已加入常用" : "已移出常用", kind: .success) }
             else { notify(actual == true ? "仍为常用" : "未加入常用") }
