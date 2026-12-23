@@ -107,7 +107,8 @@ final class GateViewModel {
             OpenHomeUnlockFeedback.succeeded()
             openedAt[resource.id] = Date()
             GateWidgetStore.saveOutcome(gateID: resource.id, status: .success)
-            notify("已开门：\(resource.name)", kind: .success, prominent: true)
+            // No 已开门 notice bar (task 538, Ren): the green
+            // open-lock icon on the card is the opened feedback.
         } catch {
             guard revision == ModuleSessionState.revision else { return }
             OpenHomeUnlockFeedback.failed()
@@ -335,7 +336,7 @@ struct GateView: View {
                     } label: {
                         Image(systemName: shown == nil ? "key" : "doc.on.doc")
                             .font(.title3)
-                            .frame(width: 52, height: 82)
+                            .frame(width: 72, height: 82)
                             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     }

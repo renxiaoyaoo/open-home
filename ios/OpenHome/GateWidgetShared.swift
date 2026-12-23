@@ -59,7 +59,11 @@ enum GateWidgetStore {
             .sorted { $0.name < $1.name }
         let gates = visible
             .map { GateWidgetGate(id: $0.id, handle: $0.handle, name: $0.name, communityName: $0.communityName) }
-        if gates != loadGates(), let data = try? JSONEncoder().encode(gates) {
+        // Always store, even when unchanged (task 538): in Free
+        // builds loadGates() here can hit the app-only defaults
+        // fallback while the shared-keychain copy the widget reads
+        // is missing, and skipping the write left the widget empty.
+        if let data = try? JSONEncoder().encode(gates) {
             store(data, forKey: gatesKey)
         }
         // Always reload, even when the cached value is unchanged: the

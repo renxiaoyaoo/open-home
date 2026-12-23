@@ -74,48 +74,12 @@ struct OpenGateWidget: Widget {
     }
 }
 
-/// Whole-card press feedback (task 482, Ren: 按压反馈区域太小/不明显):
-/// the entire glass card is the button, and pressing visibly shrinks
-/// and brightens it instead of only the small lock circle reacting.
-private struct GateCardPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .overlay {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(Color.white.opacity(configuration.isPressed ? 0.28 : 0))
-            }
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-    }
-}
-
-private extension View {
-    /// Apple Liquid Glass card on iOS 26, frosted-material fallback
-    /// below it (task 482, Ren: 按苹果玻璃风格做). The interactive
-    /// glass variant also gives its own press response.
-    @ViewBuilder func gateGlassCard(tint: Color?) -> some View {
-        if #available(iOS 26.0, *) {
-            if let tint {
-                glassEffect(.regular.tint(tint.opacity(0.35)).interactive(), in: .rect(cornerRadius: 20))
-            } else {
-                glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
-            }
-        } else {
-            background {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .fill((tint ?? .white).opacity(tint == nil ? 0.18 : 0.30))
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.45), lineWidth: 1)
-                    }
-            }
-        }
-    }
-}
+// NOTE (task 538, Ren: 小组件改了之后门禁没了): WidgetKit interactive
+// buttons only support the .plain button style. Build 21's custom
+// GateCardPressStyle (and glassEffect card) made the gate buttons
+// render nothing at all on device, so the widget showed no gates.
+// Keep .plain + an explicit card background below; do not reintroduce
+// a custom ButtonStyle or glassEffect in this widget.
 
 private struct OpenGateWidgetView: View {
     @Environment(\.widgetFamily) private var family
@@ -180,7 +144,7 @@ private struct OpenGateWidgetView: View {
         .accessibilityLabel("进入 OpenHome 门禁页")
     }
 
-    // One gate = one full glass card: big lock icon, gate name,
+    // One gate = one full card: big lock icon, gate name,
     // community name. The whole card is the press target/feedback
     // area; no action text (Ren design feedback, task 431 slice 6).
     private func gateCard(_ gate: GateWidgetGate, iconSize: CGFloat, nameFont: Font) -> some View {
@@ -205,7 +169,18 @@ private struct OpenGateWidgetView: View {
         .padding(.horizontal, 6)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .gateGlassCard(tint: cardTint(for: gate))
+        .background {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.92))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill((cardTint(for: gate) ?? .clear).opacity(cardTint(for: gate) == nil ? 0 : 0.18))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.45), lineWidth: 1)
+                }
+        }
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
@@ -216,7 +191,7 @@ private struct OpenGateWidgetView: View {
                 Button(intent: OpenGateIntent(gateID: gate.id)) {
                     gateCard(gate, iconSize: 32, nameFont: .title3.weight(.bold))
                 }
-                .buttonStyle(GateCardPressStyle())
+                .buttonStyle(.plain)
                 .accessibilityLabel("打开\(gate.name)")
                 .accessibilityValue(accessibilityStatus(for: gate))
             } else {
@@ -226,7 +201,7 @@ private struct OpenGateWidgetView: View {
     }
 
     // Medium: header strip into the app, gates share the remaining
-    // width equally as glass cards, side by side.
+    // width equally as cards, side by side.
     @ViewBuilder private var medium: some View {
         VStack(spacing: 6) {
             enterAppHeader
@@ -238,7 +213,7 @@ private struct OpenGateWidgetView: View {
                         Button(intent: OpenGateIntent(gateID: gate.id)) {
                             gateCard(gate, iconSize: 26, nameFont: .headline.weight(.bold))
                         }
-                        .buttonStyle(GateCardPressStyle())
+                        .buttonStyle(.plain)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .accessibilityLabel("打开\(gate.name)")
                         .accessibilityValue(accessibilityStatus(for: gate))
@@ -343,7 +318,7 @@ private struct OpenGateWidgetView: View {
         }
     }
 
-    /// Outcome tints the whole glass card, so success/failure reads at
+    /// Outcome tints the whole card, so success/failure reads at
     /// a glance instead of only recoloring the small lock icon.
     private func cardTint(for gate: GateWidgetGate) -> Color? {
         switch recentOutcome(for: gate)?.status {
