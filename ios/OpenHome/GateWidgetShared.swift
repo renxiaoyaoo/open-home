@@ -103,19 +103,49 @@ enum GateWidgetStore {
         return try? JSONDecoder().decode(GateWidgetOutcome.self, from: data)
     }
 
-    /// Reuse the same idempotency key for repeat taps on the same gate
-    /// within 10 seconds so the server deduplicates accidental doubles.
+    private struct Attempt: Codable { let key: String; let date: Date }
+
+    private static func loadAttempt(for gateID: String) -> Attempt? {
+        guard let data = storedData(forKey: attemptPrefix + gateID) else { return nil }
+        return try? JSONDecoder().decode(Attempt.self, from: data)
+    }
+
+    /// Duplicate-tap guard (task 482, Ren: 好像没有防止多次点击).
+    /// Claims the open slot for a gate: returns false when the same
+    /// gate was already claimed within the cooldown and that attempt
+    /// has not since failed, so repeat taps never reach the provider
+    /// at all (the idempotency key below only deduped server-side).
+    /// A failed outcome releases the slot immediately for a retry; a
+    /// successful one keeps it for the cooldown. Shared through the
+    /// keychain, so widget taps and app taps guard each other too.
+    static let openCooldown: TimeInterval = 6
+    static func beginOpen(gateID: String) -> Bool {
+        if let attempt = loadAttempt(for: gateID),
+           Date().timeIntervalSince(attempt.date) < openCooldown {
+            if let outcome = loadOutcome(), outcome.gateID == gateID,
+               outcome.status == .failure, outcome.date >= attempt.date {
+                // Previous attempt already failed: allow the retry.
+            } else {
+                return false
+            }
+        }
+        let attempt = Attempt(key: UUID().uuidString, date: Date())
+        if let data = try? JSONEncoder().encode(attempt) {
+            store(data, forKey: attemptPrefix + gateID)
+        }
+        return true
+    }
+
+    /// Reuse the claimed attempt's idempotency key (10 second window)
+    /// so the server also deduplicates accidental doubles.
     static func idempotencyKey(for gateID: String) -> String {
-        struct Attempt: Codable { let key: String; let date: Date }
-        let storageKey = attemptPrefix + gateID
-        if let data = storedData(forKey: storageKey),
-           let attempt = try? JSONDecoder().decode(Attempt.self, from: data),
+        if let attempt = loadAttempt(for: gateID),
            Date().timeIntervalSince(attempt.date) < 10 {
             return attempt.key
         }
         let attempt = Attempt(key: UUID().uuidString, date: Date())
         if let data = try? JSONEncoder().encode(attempt) {
-            store(data, forKey: storageKey)
+            store(data, forKey: attemptPrefix + gateID)
         }
         return attempt.key
     }

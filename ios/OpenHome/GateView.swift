@@ -85,6 +85,14 @@ final class GateViewModel {
 
     func open(_ resource: GateResource) async {
         guard busyID == nil else { return }
+        // Duplicate-tap guard (task 482, Ren: 好像没有防止多次点击):
+        // busyID only covers the in-flight request; this shared
+        // cooldown also stops repeat taps right after success and
+        // taps racing the widget. A failure releases it for retry.
+        guard GateWidgetStore.beginOpen(gateID: resource.id) else {
+            notify("已在打开\(resource.name)，请勿重复点按")
+            return
+        }
         OpenHomeUnlockFeedback.began()
         busyID = resource.id; defer { busyID = nil }
         let revision = ModuleSessionState.revision
@@ -174,6 +182,20 @@ final class GateViewModel {
     }
 }
 
+/// Whole-card press feedback (task 482): pressing a gate card
+/// visibly shrinks/brightens the full card, not just its icon.
+private struct GateCardPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .overlay {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Color.white.opacity(configuration.isPressed ? 0.22 : 0))
+            }
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
 struct GateView: View {
     @Environment(AppModel.self) private var appModel
     @Environment(\.scenePhase) private var scenePhase
@@ -212,13 +234,20 @@ struct GateView: View {
             VStack(spacing: 12) {
                 if let message = model.message { OpenHomeNotice(message: message, kind: model.noticeKind, prominent: model.prominentNotice) }
                 if appModel.connection?.mode == .center, !model.resources.isEmpty {
-                    Button { sharingAccess = true } label: {
-                        Label("临时门禁", systemImage: "person.badge.key")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 56)
+                    // Compact secondary action (task 482, Ren: 临时门禁
+                    // 太大): no longer a full-width prominent bar.
+                    HStack {
+                        Spacer(minLength: 0)
+                        Button { sharingAccess = true } label: {
+                            Label("临时门禁", systemImage: "person.badge.key")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 6)
+                                .frame(minHeight: 38)
+                        }
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        Spacer(minLength: 0)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
                 }
             }.padding(16)
         }
@@ -248,24 +277,55 @@ struct GateView: View {
         }
     }
 
+    // Balanced gate card (task 482, Ren: app门禁卡片有点空旷失衡 /
+    // 字体可以再稍大一点): lock medallion on the left, larger gate
+    // name with the community as a subtitle filling the middle, and
+    // the password action anchored on the right, instead of one name
+    // floating in a wide bordered button.
     private func gateButton(_ resource: GateResource) -> some View {
         let shown = model.passwords[resource.id]
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Button { Task { await model.open(resource) } } label: {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        HStack(spacing: 12) {
-                            if model.busyID == resource.id { ProgressView() }
-                            else {
-                                Image(systemName: model.isOpened(resource, at: context.date) ? "lock.open.fill" : "lock.fill")
-                                    .foregroundStyle(model.isOpened(resource, at: context.date) ? Color.green : Color.openHomeAccent)
+                        let opened = model.isOpened(resource, at: context.date)
+                        HStack(spacing: 14) {
+                            ZStack {
+                                Circle()
+                                    .fill(opened ? Color.green.opacity(0.16) : Color.openHomeAccent.opacity(0.14))
+                                    .frame(width: 54, height: 54)
+                                if model.busyID == resource.id { ProgressView() }
+                                else {
+                                    Image(systemName: opened ? "lock.open.fill" : "lock.fill")
+                                        .font(.title2.weight(.semibold))
+                                        .foregroundStyle(opened ? Color.green : Color.openHomeAccent)
+                                }
                             }
-                            Text(resource.name).font(.headline).multilineTextAlignment(.leading)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(resource.name)
+                                    .font(.title3.weight(.bold))
+                                    .foregroundStyle(.primary)
+                                    .multilineTextAlignment(.leading)
+                                    .lineLimit(2)
+                                Text(communityName(resource))
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                            }
                             Spacer(minLength: 8)
-                        }.frame(maxWidth: .infinity, minHeight: 44)
+                            Image(systemName: opened ? "checkmark.circle.fill" : "chevron.right")
+                                .font(opened ? .title3 : .body.weight(.semibold))
+                                .foregroundStyle(opened ? Color.green : Color.secondary.opacity(0.6))
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 14)
+                        .frame(maxWidth: .infinity, minHeight: 82)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     }
                 }
-                .buttonStyle(.bordered).controlSize(.large)
+                .buttonStyle(GateCardPressStyle())
                 .disabled(model.busyID != nil)
                 .accessibilityLabel("打开\(resource.name)")
                 if resource.passwordSupported || shown != nil {
@@ -273,9 +333,13 @@ struct GateView: View {
                         if let shown { model.copy(shown) }
                         else { Task { await model.showPassword(resource) } }
                     } label: {
-                        Image(systemName: shown == nil ? "key" : "doc.on.doc").frame(minWidth: 24, minHeight: 44)
+                        Image(systemName: shown == nil ? "key" : "doc.on.doc")
+                            .font(.title3)
+                            .frame(width: 52, height: 82)
+                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     }
-                    .buttonStyle(.bordered).controlSize(.large)
+                    .buttonStyle(GateCardPressStyle())
                     .accessibilityLabel(shown == nil ? "查看密码" : "复制密码")
                 }
             }

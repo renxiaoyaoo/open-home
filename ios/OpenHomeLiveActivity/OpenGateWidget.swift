@@ -69,8 +69,51 @@ struct OpenGateWidget: Widget {
             OpenGateWidgetView(entry: entry)
         }
         .configurationDisplayName("门禁")
-        .description("点按门禁图标直接打开，不打开 App。")
+        .description("点按门禁卡片直接打开；点顶部标题进入 App。")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+    }
+}
+
+/// Whole-card press feedback (task 482, Ren: 按压反馈区域太小/不明显):
+/// the entire glass card is the button, and pressing visibly shrinks
+/// and brightens it instead of only the small lock circle reacting.
+private struct GateCardPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .overlay {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Color.white.opacity(configuration.isPressed ? 0.28 : 0))
+            }
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+private extension View {
+    /// Apple Liquid Glass card on iOS 26, frosted-material fallback
+    /// below it (task 482, Ren: 按苹果玻璃风格做). The interactive
+    /// glass variant also gives its own press response.
+    @ViewBuilder func gateGlassCard(tint: Color?) -> some View {
+        if #available(iOS 26.0, *) {
+            if let tint {
+                glassEffect(.regular.tint(tint.opacity(0.35)).interactive(), in: .rect(cornerRadius: 20))
+            } else {
+                glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
+            }
+        } else {
+            background {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill((tint ?? .white).opacity(tint == nil ? 0.18 : 0.30))
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.45), lineWidth: 1)
+                    }
+            }
+        }
     }
 }
 
@@ -79,8 +122,8 @@ private struct OpenGateWidgetView: View {
     @Environment(\.colorScheme) private var colorScheme
     let entry: OpenGateWidgetEntry
 
-    // Same visual language as the app (RootView tokens): grouped
-    // background, secondary grouped surface, warm taupe accent.
+    // Same warm taupe accent as the app (RootView tokens), now over a
+    // soft tinted backdrop so the glass cards have something to refract.
     private var accent: Color {
         colorScheme == .dark
             ? Color(red: 0.78, green: 0.74, blue: 0.68)
@@ -104,69 +147,105 @@ private struct OpenGateWidgetView: View {
             if family == .accessoryCircular || family == .accessoryRectangular {
                 Color.clear
             } else {
-                Color(uiColor: .systemGroupedBackground)
+                LinearGradient(
+                    colors: colorScheme == .dark
+                        ? [Color(red: 0.16, green: 0.15, blue: 0.13), Color(red: 0.10, green: 0.10, blue: 0.09)]
+                        : [Color(red: 0.94, green: 0.92, blue: 0.89), Color(red: 0.86, green: 0.83, blue: 0.78)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
             }
         }
         .widgetURL(URL(string: "openhome://module/gate"))
     }
 
-    // One gate column: lock icon, gate name, community name. No
-    // action text (Ren design feedback, task 431 slice 6).
-    private func gateColumn(_ gate: GateWidgetGate, iconSize: CGFloat) -> some View {
-        VStack(spacing: 6) {
+    /// Reserved strip that opens the app instead of a gate (task 482,
+    /// Ren: 应该留有区域可以点击进入app). It sits outside every
+    /// OpenGateIntent button, so taps here never trigger a door.
+    private var enterAppHeader: some View {
+        Link(destination: URL(string: "openhome://module/gate")!) {
+            HStack(spacing: 5) {
+                Image(systemName: "house.fill")
+                    .font(.footnote.weight(.semibold))
+                Text("门禁")
+                    .font(.subheadline.weight(.bold))
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+            }
+            .foregroundStyle(accent)
+            .frame(maxWidth: .infinity, minHeight: 26)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("进入 OpenHome 门禁页")
+    }
+
+    // One gate = one full glass card: big lock icon, gate name,
+    // community name. The whole card is the press target/feedback
+    // area; no action text (Ren design feedback, task 431 slice 6).
+    private func gateCard(_ gate: GateWidgetGate, iconSize: CGFloat, nameFont: Font) -> some View {
+        VStack(spacing: 5) {
             Image(systemName: symbol(for: gate))
                 .font(.system(size: iconSize, weight: .semibold))
                 .foregroundStyle(iconColor(for: gate))
-                .frame(width: iconSize * 2, height: iconSize * 2)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
             Text(gate.name)
-                .font(.subheadline.weight(.semibold))
+                .font(nameFont)
                 .foregroundStyle(.primary)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.75)
             if let community = gate.communityName {
                 Text(community)
-                    .font(.caption2)
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
         }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(Rectangle())
+        .gateGlassCard(tint: cardTint(for: gate))
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     @ViewBuilder private var small: some View {
-        if let gate = entry.gates.first {
-            Button(intent: OpenGateIntent(gateID: gate.id)) {
-                gateColumn(gate, iconSize: 26)
+        VStack(spacing: 6) {
+            enterAppHeader
+            if let gate = entry.gates.first {
+                Button(intent: OpenGateIntent(gateID: gate.id)) {
+                    gateCard(gate, iconSize: 32, nameFont: .title3.weight(.bold))
+                }
+                .buttonStyle(GateCardPressStyle())
+                .accessibilityLabel("打开\(gate.name)")
+                .accessibilityValue(accessibilityStatus(for: gate))
+            } else {
+                emptyState
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("打开\(gate.name)")
-            .accessibilityValue(accessibilityStatus(for: gate))
-        } else {
-            emptyState
         }
     }
 
-    // Medium: gates share the width equally, side by side.
+    // Medium: header strip into the app, gates share the remaining
+    // width equally as glass cards, side by side.
     @ViewBuilder private var medium: some View {
-        if entry.gates.isEmpty {
-            emptyState
-        } else {
-            HStack(spacing: 8) {
-                ForEach(entry.gates.prefix(4)) { gate in
-                    Button(intent: OpenGateIntent(gateID: gate.id)) {
-                        gateColumn(gate, iconSize: 20)
+        VStack(spacing: 6) {
+            enterAppHeader
+            if entry.gates.isEmpty {
+                emptyState
+            } else {
+                HStack(spacing: 8) {
+                    ForEach(entry.gates.prefix(4)) { gate in
+                        Button(intent: OpenGateIntent(gateID: gate.id)) {
+                            gateCard(gate, iconSize: 26, nameFont: .headline.weight(.bold))
+                        }
+                        .buttonStyle(GateCardPressStyle())
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityLabel("打开\(gate.name)")
+                        .accessibilityValue(accessibilityStatus(for: gate))
                     }
-                    .buttonStyle(.plain)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityLabel("打开\(gate.name)")
-                    .accessibilityValue(accessibilityStatus(for: gate))
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -261,6 +340,16 @@ private struct OpenGateWidgetView: View {
         case .success: .green
         case .failure: .red
         case nil: accent
+        }
+    }
+
+    /// Outcome tints the whole glass card, so success/failure reads at
+    /// a glance instead of only recoloring the small lock icon.
+    private func cardTint(for gate: GateWidgetGate) -> Color? {
+        switch recentOutcome(for: gate)?.status {
+        case .success: .green
+        case .failure: .red
+        case nil: nil
         }
     }
 

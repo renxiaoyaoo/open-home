@@ -35,6 +35,12 @@ struct OpenGateIntent: AppIntent {
     init(gateID: String) { self.gateID = gateID }
 
     func perform() async throws -> some IntentResult {
+        // Duplicate-tap guard (task 482): a repeat tap inside the
+        // cooldown returns without calling the provider again.
+        guard GateWidgetStore.beginOpen(gateID: gateID) else {
+            let name = GateWidgetStore.gate(id: gateID)?.name ?? "门禁"
+            return .result(dialog: "已在打开\(name)，请勿重复点按")
+        }
         let provider = try OpenHomeIntentEnvironment.gateProvider()
         let idempotencyKey = GateWidgetStore.idempotencyKey(for: gateID)
         do {
