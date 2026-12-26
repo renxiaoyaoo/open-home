@@ -195,11 +195,59 @@ enum GateWidgetStore {
 // 2026-12-26: 门禁的反馈在小组件和app里应该尽量保持一致).
 
 extension Color {
-    static let openHomeBackground = Color(uiColor: .systemGroupedBackground)
-    static let openHomeSurface = Color(uiColor: .secondarySystemGroupedBackground)
+    static let openHomeBackground = Color.openHomeBackground
+    static let openHomeSurface = Color.openHomeSurface
     static let openHomeAccent = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(red: 0.78, green: 0.74, blue: 0.68, alpha: 1) : UIColor(red: 0.435, green: 0.396, blue: 0.349, alpha: 1)
     })
+}
+
+/// Unified app style tokens (task 703 slice C): every non-gate-card
+/// surface (panels, notices, sheets, login, empty/loading states)
+/// takes background, corner radius, padding, spacing, title fonts
+/// and button shape from here, so pages cannot drift apart again.
+/// The gate card itself keeps GateCardState.cornerRadius.
+enum OpenHomeStyle {
+    static let pagePadding: CGFloat = 16
+    static let sectionSpacing: CGFloat = 20
+    static let panelSpacing: CGFloat = 12
+    static let panelPadding: CGFloat = 16
+    static let panelCornerRadius: CGFloat = 16
+    static let buttonCornerRadius: CGFloat = 12
+    static let thumbnailCornerRadius: CGFloat = 12
+    static let pageTitleFont = Font.title2.weight(.bold)
+    static let resourceTitleFont = Font.title3.weight(.semibold)
+    static let sectionTitleFont = Font.headline
+    static let brandTitleFont = Font.headline.weight(.semibold)
+}
+
+/// 04 OH brand mark: accent rounded square with OH monogram.
+/// Foreground is systemBackground so it stays readable when the
+/// accent flips light in dark mode. Shared with the widget (703 D).
+struct OpenHomeBrandMark: View {
+    var size: CGFloat = 28
+    var body: some View {
+        Text("OH")
+            .font(.system(size: size * 0.42, weight: .bold, design: .rounded))
+            .foregroundStyle(Color(uiColor: .systemBackground))
+            .frame(width: size, height: size)
+            .background(Color.openHomeAccent,
+                        in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Brand header for the top-leading toolbar slot (703 slice C/D).
+struct OpenHomeBrandHeader: View {
+    var markSize: CGFloat = 28
+    var body: some View {
+        HStack(spacing: 8) {
+            OpenHomeBrandMark(size: markSize)
+            Text("OpenHome").font(OpenHomeStyle.brandTitleFont)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("OpenHome")
+    }
 }
 
 /// Visual state of one gate card, identical in app and widget:

@@ -239,15 +239,15 @@ struct GateView: View {
                                 HStack {
                                     OpenHomeResourceTitle(title: group.name, refreshedAt: index == 0 ? model.refreshedAt : nil)
                                     Spacer()
-                                    Button("全部") { managingCommunity = group.name }.buttonStyle(.bordered)
+                                    Button("全部") { managingCommunity = group.name }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius))
                                 }
                                 if group.items.isEmpty { Text("暂无常用").foregroundStyle(.secondary) }
                                 ForEach(group.items) { resource in gateButton(resource) }
                             }
                         }
-                    }.padding(16)
+                    }.padding(OpenHomeStyle.pagePadding)
                 }
-                .background(Color(uiColor: .systemGroupedBackground))
+                .background(Color.openHomeBackground)
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -264,12 +264,11 @@ struct GateView: View {
                                 .padding(.horizontal, 6)
                                 .frame(minHeight: 38)
                         }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
+                        .buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius))
                         Spacer(minLength: 0)
                     }
                 }
-            }.padding(16)
+            }.padding(OpenHomeStyle.pagePadding)
         }
         // Only the selected tab loads/polls: background tabs hammering
         // the center made the visible page crawl (build 7 report).
@@ -509,7 +508,7 @@ private struct GuestLinkResultView: View {
     let grant: GuestGrant
     @State private var copied = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: OpenHomeStyle.sectionSpacing) {
             Label("已生成", systemImage: "checkmark.circle.fill")
                 .font(.title2.weight(.semibold)).foregroundStyle(.green)
             OpenHomePanel { GuestGrantDetails(grant: grant) }
@@ -521,7 +520,7 @@ private struct GuestLinkResultView: View {
                     Label(copied ? "已复制" : "复制链接", systemImage: copied ? "checkmark" : "doc.on.doc")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
                 .accessibilityIdentifier("guest-result-copy")
                 .accessibilityLabel(copied ? "已复制" : "复制链接")
             }
@@ -543,7 +542,7 @@ private struct GuestGrantEditor: View {
     @State private var error: String?
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: OpenHomeStyle.sectionSpacing) {
                 if let created { GuestLinkResultView(grant: created) }
                 else {
                     Text("选择门禁").font(.headline)
@@ -598,18 +597,18 @@ private struct GuestGrantEditor: View {
                     }
                 }
                 if let error { OpenHomeNotice(message: error, kind: .error) }
-            }.padding(16)
+            }.padding(OpenHomeStyle.pagePadding)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Color.openHomeBackground)
         .safeAreaInset(edge: .bottom) {
             if created == nil {
                 Button { Task { await create() } } label: {
                     HStack { if busy { ProgressView() }; Text("生成链接") }.frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
                 .disabled(selection.isEmpty || favorites.isEmpty || busy)
                 .accessibilityIdentifier("guest-create").accessibilityLabel("生成链接")
-                .padding(16).background(.bar)
+                .padding(OpenHomeStyle.pagePadding).background(.bar)
             }
         }
         .navigationTitle(created == nil ? "新建临时门禁" : "临时门禁")
@@ -650,7 +649,7 @@ private struct GuestAccessManagementView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     Button { creating = true } label: { Label("新建临时门禁", systemImage: "plus").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent).controlSize(.large)
+                        .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
                         .disabled(busy)
                     if let message { OpenHomeNotice(message: message, kind: .error) }
                     if busy && grants.isEmpty { ProgressView().frame(maxWidth: .infinity) }
@@ -665,7 +664,7 @@ private struct GuestAccessManagementView: View {
                                 Spacer()
                                 if grant.state == "active", grant.expiry > .now {
                                     Menu("更多", systemImage: "ellipsis") { Button("设为失效", role: .destructive) { revoking = grant } }
-                                        .labelStyle(.iconOnly).buttonStyle(.bordered).controlSize(.large)
+                                        .labelStyle(.iconOnly).buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
                                         .accessibilityLabel("临时门禁更多操作").accessibilityIdentifier("guest-more-\(grant.id)").disabled(busy)
                                 }
                             }
@@ -674,7 +673,7 @@ private struct GuestAccessManagementView: View {
                                 HStack(spacing: 10) { recordActions(grant) }.fixedSize(horizontal: true, vertical: false)
                                 VStack(alignment: .leading, spacing: 10) { recordActions(grant) }
                             }
-                            .buttonStyle(.bordered).controlSize(.large).disabled(busy)
+                            .buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large).disabled(busy)
                             Divider()
                             DisclosureGroup(isExpanded: Binding(get: { expanded.contains(grant.id) }, set: { open in
                                 if open {
@@ -693,9 +692,9 @@ private struct GuestAccessManagementView: View {
                         }
                         .accessibilityElement(children: .contain)
                     }
-                }.padding(16)
+                }.padding(OpenHomeStyle.pagePadding)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(Color.openHomeBackground)
             .navigationTitle("临时门禁").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !creating && created == nil {
@@ -710,8 +709,8 @@ private struct GuestAccessManagementView: View {
             .onChange(of: creating) { _, value in if !value { Task { await perform { try await load() } } } }
             .navigationDestination(isPresented: Binding(get: { created != nil }, set: { if !$0 { created = nil } })) {
                 if let grant = created {
-                    ScrollView { GuestLinkResultView(grant: grant).padding(16) }
-                        .background(Color(uiColor: .systemGroupedBackground))
+                    ScrollView { GuestLinkResultView(grant: grant).padding(OpenHomeStyle.pagePadding) }
+                        .background(Color.openHomeBackground)
                         .navigationTitle("临时门禁").navigationBarTitleDisplayMode(.inline)
                         .navigationBarBackButtonHidden(true)
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { created = nil } } }

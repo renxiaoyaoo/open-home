@@ -66,9 +66,10 @@ struct RootView: View {
                         Label("尚未添加模块", systemImage: "square.grid.2x2")
                     } actions: {
                         Button("添加模块", systemImage: "plus") { showingModules = true }
-                            .buttonStyle(.borderedProminent).controlSize(.large)
+                            .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
                     }
-                    .navigationTitle("OpenHome")
+                    .navigationTitle("")
+                    .navigationBarTitleDisplayMode(.inline)
                     .toolbar { moduleToolbar }
                 }
             } else {
@@ -192,6 +193,7 @@ struct RootView: View {
     }
 
     @ToolbarContentBuilder private var moduleToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) { OpenHomeBrandHeader() }
         ToolbarItemGroup(placement: .topBarTrailing) {
             if model.connection?.mode == .center {
                 Button("账号管理", systemImage: "person.crop.circle") { showingAccounts = true }
@@ -315,7 +317,7 @@ private struct ConnectionSetupView: View {
                         Label("扫描二维码", systemImage: "qrcode.viewfinder")
                             .frame(maxWidth: .infinity, minHeight: 32)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius))
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                 }
@@ -330,7 +332,7 @@ private struct ConnectionSetupView: View {
                                 .font(.system(.title3, design: .monospaced).weight(.semibold))
                                 .onChange(of: activationCode) { _, value in activationCode = formattedActivationCode(value) }
                             Button(isActivating ? "正在连接…" : "连接") { Task { await activate() } }
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius))
                                 .frame(maxWidth: .infinity)
                                 .disabled(activationCode.count != 9 || isActivating)
                         }
@@ -355,14 +357,15 @@ private struct ConnectionSetupView: View {
                 }
                 Section {
                     Button("继续") { do { model.connection = try ConnectionStore().saveDirect(providers: directProviders) } catch { errorMessage = error.localizedDescription } }
-                        .buttonStyle(.borderedProminent).frame(maxWidth: .infinity).disabled(directProviders.isEmpty)
+                        .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).frame(maxWidth: .infinity).disabled(directProviders.isEmpty)
                 }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 if let errorMessage { Section { OpenHomeNotice(message: errorMessage, kind: .error) }.listRowInsets(EdgeInsets()) }
             }
         }
         .formStyle(.grouped)
-        .navigationTitle("OpenHome")
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarLeading) { OpenHomeBrandHeader() } }
         .onAppear { directProviders = model.directProviders.installed }
         .sheet(isPresented: $showingScanner) {
             ZStack(alignment: .topTrailing) {
@@ -520,7 +523,7 @@ private struct DirectLoginView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Image(systemName: module.symbol).font(.title2).foregroundStyle(Color.openHomeAccent)
-                Text("登录 \(module.rawValue)").font(.title2.bold())
+                Text("登录 \(module.rawValue)").font(OpenHomeStyle.pageTitleFont)
                 if authenticator.configuration.methods.count > 1 {
                     Picker("登录方式", selection: $method) {
                         ForEach(authenticator.configuration.methods) { Text($0.title).tag($0) }
@@ -531,12 +534,12 @@ private struct DirectLoginView: View {
                 HStack(spacing: 8) {
                     SecureField(method == .password ? "密码" : "验证码", text: $secret).textContentType(method == .password ? .password : .oneTimeCode).textFieldStyle(.roundedBorder)
                     if method == .verificationCode {
-                        Button("获取验证码") { Task { await requestCode() } }.buttonStyle(.bordered).disabled(account.isEmpty || isBusy)
+                        Button("获取验证码") { Task { await requestCode() } }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).disabled(account.isEmpty || isBusy)
                     }
                 }
-                Button(isBusy ? "正在登录…" : "登录") { Task { await signIn() } }.buttonStyle(.borderedProminent).controlSize(.large).disabled(account.isEmpty || secret.isEmpty || isBusy)
+                Button(isBusy ? "正在登录…" : "登录") { Task { await signIn() } }.buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large).disabled(account.isEmpty || secret.isEmpty || isBusy)
                 if let message { Text(message).font(.caption).foregroundStyle(.red) }
-            }.padding(20).background(Color.openHomeSurface, in: RoundedRectangle(cornerRadius: 18)).padding(14).frame(maxWidth: 520)
+            }.padding(OpenHomeStyle.panelPadding).background(Color.openHomeSurface, in: RoundedRectangle(cornerRadius: OpenHomeStyle.panelCornerRadius, style: .continuous)).padding(OpenHomeStyle.pagePadding).frame(maxWidth: 520)
         }
     }
 
@@ -572,10 +575,10 @@ struct OpenHomePanel<Content: View>: View {
     let content: Content
     init(@ViewBuilder content: () -> Content) { self.content = content() }
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) { content }
+        VStack(alignment: .leading, spacing: OpenHomeStyle.panelSpacing) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+            .padding(OpenHomeStyle.panelPadding)
+            .background(Color.openHomeSurface, in: RoundedRectangle(cornerRadius: OpenHomeStyle.panelCornerRadius, style: .continuous))
     }
 }
 
@@ -587,7 +590,7 @@ struct OpenHomeResourceTitle: View {
     var refreshedAt: Date? = nil
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title).font(.title3.weight(.semibold)).foregroundStyle(Color.primary).textCase(nil).accessibilityAddTraits(.isHeader)
+            Text(title).font(OpenHomeStyle.resourceTitleFont).foregroundStyle(Color.primary).textCase(nil).accessibilityAddTraits(.isHeader)
             // Re-evaluate periodically so the label appears when the data
             // crosses 5 minutes even if no refresh happens meanwhile.
             TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -612,9 +615,9 @@ struct OpenHomeNotice: View {
             Text(message).font(prominent ? .title3.weight(.semibold) : .body).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .padding(prominent ? 18 : 12)
+        .padding(OpenHomeStyle.panelPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+        .background(Color.openHomeSurface, in: RoundedRectangle(cornerRadius: OpenHomeStyle.panelCornerRadius, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -633,13 +636,13 @@ struct OpenHomeUnavailable: View {
             } description: {
                 Text(description)
             }             actions: {
-                Button(actionTitle, action: action).buttonStyle(.bordered).controlSize(.large)
+                Button(actionTitle, action: action).buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
             }
         } else if let actionTitle, let action {
             ContentUnavailableView {
                 Label(title, systemImage: systemImage)
             } actions: {
-                Button(actionTitle, action: action).buttonStyle(.bordered).controlSize(.large)
+                Button(actionTitle, action: action).buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
             }
         } else if let description, !description.isEmpty {
             ContentUnavailableView {

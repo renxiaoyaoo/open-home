@@ -20,6 +20,7 @@ struct OpenHomeApp: App {
         WindowGroup {
             RootView()
                 .environment(appModel)
+                .tint(Color.openHomeAccent)
         }
     }
 }

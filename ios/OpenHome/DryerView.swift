@@ -174,7 +174,7 @@ struct DryerView: View {
         Group {
             if let value = model.snapshot {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: OpenHomeStyle.sectionSpacing) {
                         OpenHomeResourceTitle(title: value.name, refreshedAt: model.refreshedAt)
                         OpenHomePanel {
                             infoRow("状态", value.state.label, tone: statusTone(value.state.label))
@@ -187,12 +187,12 @@ struct DryerView: View {
                         HStack(spacing: 12) {
                             Button { if value.state == .off { Task { await model.togglePower() } } else { confirmsPowerOff = true } } label: {
                                 Label(value.state == .off ? "开机" : "关机", systemImage: "power").frame(maxWidth: .infinity)
-                            }.buttonStyle(.bordered).disabled(model.isOperating)
+                            }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).disabled(model.isOperating)
                             Button { Task { await model.primaryAction() } } label: {
                                 Label(actionTitle(value.state), systemImage: actionSymbol(value.state)).frame(maxWidth: .infinity)
-                            }.buttonStyle(.borderedProminent).disabled(model.isOperating || value.state == .off)
+                            }.buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).disabled(model.isOperating || value.state == .off)
                         }.controlSize(.large)
-                        Text("程序").font(.headline)
+                        Text("程序").font(OpenHomeStyle.sectionTitleFont)
                         Picker("分类", selection: $model.programGroup) { ForEach(["日常程序", "特定材质", "DIY"], id: \.self) { Text($0).tag($0) } }
                             .pickerStyle(.segmented)
                             .onChange(of: model.programGroup) { _, _ in model.showsAllPrograms = false }
@@ -203,24 +203,24 @@ struct DryerView: View {
                             }
                         }
                         if model.programGroup != "DIY", model.programs.filter({ $0.group == model.programGroup }).count > 4 {
-                            Button(model.showsAllPrograms ? "收起" : "更多") { model.showsAllPrograms.toggle() }.buttonStyle(.bordered)
+                            Button(model.showsAllPrograms ? "收起" : "更多") { model.showsAllPrograms.toggle() }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius))
                         }
                         if let selected = model.selectedProgram, selected.group == model.programGroup, !(selected.parameters ?? []).isEmpty, model.canChangeProgram {
-                            Button("参数设置") { configuringProgram = selected }.buttonStyle(.bordered)
+                            Button("参数设置") { configuringProgram = selected }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius))
                         }
-                        Text("预约").font(.headline)
+                        Text("预约").font(OpenHomeStyle.sectionTitleFont)
                         OpenHomePanel {
                             infoRow("程序", model.selectedProgram?.name ?? "请选择程序")
                             DatePicker("开始", selection: $model.scheduledStart, displayedComponents: .hourAndMinute).disabled(value.state == .scheduled || value.state == .running)
                             infoRow("预计完成", model.expectedFinish(for: model.selectedProgram)?.formatted(date: .omitted, time: .shortened) ?? "—")
                         }
                         Button { Task { await model.schedule() } } label: { Text(value.state == .scheduled ? "已预约" : "确认预约").frame(maxWidth: .infinity) }
-                            .buttonStyle(.bordered).controlSize(.large)
+                            .buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
                             .disabled(model.isOperating || value.state == .scheduled || model.selectedProgram == nil || value.state == .running || value.state == .off)
                         if let message = model.message { OpenHomeNotice(message: message, kind: .error) }
-                    }.padding(16)
+                    }.padding(OpenHomeStyle.pagePadding)
                 }
-                .background(Color(uiColor: .systemGroupedBackground))
+                .background(Color.openHomeBackground)
             } else if model.isLoading || !model.hasFinishedInitialLoad { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
             else { OpenHomeUnavailable(title: "暂无干衣机", systemImage: "washer", description: model.message, actionTitle: "重试") { Task { await model.refresh() } } }
         }
@@ -245,9 +245,9 @@ struct DryerView: View {
         .padding(.horizontal, 12)
         return Group {
             if selected {
-                Button { Task { await model.select(program) } } label: { label }.buttonStyle(.borderedProminent).disabled(!model.canChangeProgram)
+                Button { Task { await model.select(program) } } label: { label }.buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).disabled(!model.canChangeProgram)
             } else {
-                Button { Task { await model.select(program) } } label: { label }.buttonStyle(.bordered).disabled(!model.canChangeProgram)
+                Button { Task { await model.select(program) } } label: { label }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).disabled(!model.canChangeProgram)
             }
         }
     }

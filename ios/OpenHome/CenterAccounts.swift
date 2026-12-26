@@ -160,7 +160,7 @@ struct CenterAccountManagementView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: OpenHomeStyle.sectionSpacing) {
                     if providers.count > 1 {
                         Picker("模块", selection: $provider) {
                             ForEach(providers, id: \.self) { Text(moduleName($0)).tag($0) }
@@ -170,9 +170,9 @@ struct CenterAccountManagementView: View {
                     accountSection
                     if shouldShowLogin { loginSection }
                     if let message = model.message { OpenHomeNotice(message: message, kind: .error) }
-                }.padding(16)
+                }.padding(OpenHomeStyle.pagePadding)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(Color.openHomeBackground)
             .navigationTitle("账号管理")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
@@ -203,15 +203,15 @@ struct CenterAccountManagementView: View {
             ProgressView().frame(maxWidth: .infinity).padding()
         } else if !currentAccounts.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Text("已登录").font(.headline)
+                Text("已登录").font(OpenHomeStyle.sectionTitleFont)
                 ForEach(currentAccounts) { account in
                     HStack {
                         Label(account.displayName, systemImage: moduleSymbol(provider))
                         Spacer()
-                        Button("退出", role: .destructive) { confirmingLogout = account }.buttonStyle(.bordered).controlSize(.large).disabled(model.isBusy)
+                        Button("退出", role: .destructive) { confirmingLogout = account }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large).disabled(model.isBusy)
                     }.padding(.vertical, 4)
                 }
-                if provider == .gate && !showingLogin { Button("添加账号", systemImage: "plus") { showingLogin = true }.buttonStyle(.bordered).controlSize(.large) }
+                if provider == .gate && !showingLogin { Button("添加账号", systemImage: "plus") { showingLogin = true }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large) }
             }
         }
     }
@@ -227,7 +227,7 @@ struct CenterAccountManagementView: View {
                     .keyboardType(.numberPad).textContentType(.oneTimeCode)
                     .textFieldStyle(.roundedBorder).frame(minHeight: 44)
                 Button("获取验证码") { Task { await requestCode() } }
-                    .buttonStyle(.bordered).controlSize(.large)
+                    .buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
                     .disabled(model.isBusy || mobile.count != 11)
             } else {
                 SecureField("密码", text: $secret).textContentType(.password)
@@ -236,7 +236,7 @@ struct CenterAccountManagementView: View {
             Button { Task { await signIn() } } label: {
                 HStack { if model.isBusy { ProgressView() }; Text("登录") }.frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent).controlSize(.large)
+            .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
             .disabled(model.isBusy || mobile.count != 11 || secret.isEmpty)
         }
     }

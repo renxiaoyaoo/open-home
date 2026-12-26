@@ -146,7 +146,7 @@ struct VehicleView: View {
 
     private func vehicleContent(_ value: VehicleSnapshot) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: OpenHomeStyle.sectionSpacing) {
                 moduleTitle(displayName(value), refreshedAt: model.refreshedAt) {
                     if model.vehicles.count > 1 { Menu { ForEach(model.vehicles) { vehicle in Button(vehicle.name) { Task { await model.selectVehicle(vehicle.id) } } } } label: { Image(systemName: "chevron.up.chevron.down") }.accessibilityLabel("选择车辆") }
                 }
@@ -202,13 +202,13 @@ struct VehicleView: View {
                     }
                 }
                 if let message = model.message { OpenHomeNotice(message: message, kind: .error) }
-            }.padding(16)
+            }.padding(OpenHomeStyle.pagePadding)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Color.openHomeBackground)
     }
     private func vehicleSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.headline)
+            Text(title).font(OpenHomeStyle.sectionTitleFont)
             OpenHomePanel { content() }
         }
     }

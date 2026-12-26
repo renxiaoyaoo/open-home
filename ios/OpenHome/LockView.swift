@@ -133,7 +133,7 @@ struct LockView: View {
         Group {
             if let detail = model.detail {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: OpenHomeStyle.sectionSpacing) {
                         HStack {
                             OpenHomeResourceTitle(title: detail.name ?? model.devices.first(where: { $0.id == model.selectedDeviceID })?.name ?? "智能门锁", refreshedAt: model.refreshedAt)
                             Spacer()
@@ -156,13 +156,13 @@ struct LockView: View {
                                     let remaining = max(0, Int(value.expiresAt.timeIntervalSince(context.date)))
                                     infoRow("剩余有效时间", String(format: "%02d:%02d", remaining / 60, remaining % 60))
                                 }
-                                Button("复制密码", systemImage: "doc.on.doc") { model.copy(value.password) }.buttonStyle(.bordered)
+                                Button("复制密码", systemImage: "doc.on.doc") { model.copy(value.password) }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius))
                             }
                         }
                         Button { Task { await model.createPassword() } } label: {
                             Label(model.temporaryPassword == nil ? "查看密码" : "重新生成密码", systemImage: "key").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent).controlSize(.large).disabled(model.isCreatingPassword)
+                        .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large).disabled(model.isCreatingPassword)
                         Picker("内容", selection: $page) { ForEach(Page.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
                         if page == .security {
                             Picker("记录", selection: $recordKind) { ForEach(LockViewModel.RecordKind.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
@@ -178,13 +178,13 @@ struct LockView: View {
                             if model.captureCursor != nil { ProgressView().frame(maxWidth: .infinity).task(id: model.captureCursor) { await model.loadMoreCaptures() } }
                         }
                         if let message = model.message, !Self.isCancellation(message) { OpenHomeNotice(message: message, kind: .error) }
-                    }.padding(16)
+                    }.padding(OpenHomeStyle.pagePadding)
                 }
-                .background(Color(uiColor: .systemGroupedBackground))
+                .background(Color.openHomeBackground)
             } else if model.isLoading || !model.hasFinishedInitialLoad { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
             else { OpenHomeUnavailable(title: "暂无门锁", systemImage: "lock.shield", description: model.message, actionTitle: "重试") { Task { await model.load() } } }
         }
-        .safeAreaInset(edge: .bottom) { if let notice = model.notice { OpenHomeNotice(message: notice, kind: .success).padding(16) } }
+        .safeAreaInset(edge: .bottom) { if let notice = model.notice { OpenHomeNotice(message: notice, kind: .success).padding(OpenHomeStyle.pagePadding) } }
         .onChange(of: appModel.sessionRevision) { _, _ in model.discardDisplayedContent() }
         // Selected tab only, and 30s: one lock load is 5 parallel
         // center requests, so background polling starved other pages.
@@ -228,7 +228,7 @@ struct LockView: View {
                     Text(displayTime(event.time)).font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
-                if let image = event.image { captureImage(image).frame(width: 64, height: 48).clipShape(RoundedRectangle(cornerRadius: 8)) }
+                if let image = event.image { captureImage(image).frame(width: 64, height: 48).clipShape(RoundedRectangle(cornerRadius: OpenHomeStyle.thumbnailCornerRadius, style: .continuous)) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -238,7 +238,7 @@ struct LockView: View {
     private var captureGrid: some View {
         VStack(spacing: 10) {
             if model.captures.isEmpty { ContentUnavailableView("暂无抓拍", systemImage: "photo").frame(minHeight: 160) }
-            else { LazyVGrid(columns: [.init(.flexible()), .init(.flexible())], spacing: 10) { ForEach(model.captures) { capture in Button { viewer = capture.video.map(Viewer.video) ?? .image(capture.image) } label: { VStack(alignment: .leading, spacing: 5) { ZStack { captureImage(capture.image); if capture.video != nil { Image(systemName: "play.fill").font(.headline).foregroundStyle(.white).padding(9).background(.black.opacity(0.55), in: Circle()) } }.aspectRatio(4 / 3, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 10)); Text(capture.video == nil ? "照片" : "视频").font(.caption.bold()).foregroundStyle(.primary); Text(displayTime(capture.time)).font(.caption2).foregroundStyle(.secondary).lineLimit(1) } }.buttonStyle(.plain) } } }
+            else { LazyVGrid(columns: [.init(.flexible()), .init(.flexible())], spacing: 10) { ForEach(model.captures) { capture in Button { viewer = capture.video.map(Viewer.video) ?? .image(capture.image) } label: { VStack(alignment: .leading, spacing: 5) { ZStack { captureImage(capture.image); if capture.video != nil { Image(systemName: "play.fill").font(.headline).foregroundStyle(.white).padding(9).background(.black.opacity(0.55), in: Circle()) } }.aspectRatio(4 / 3, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: OpenHomeStyle.thumbnailCornerRadius, style: .continuous)); Text(capture.video == nil ? "照片" : "视频").font(.caption.bold()).foregroundStyle(.primary); Text(displayTime(capture.time)).font(.caption2).foregroundStyle(.secondary).lineLimit(1) } }.buttonStyle(.plain) } } }
             if let cursor = model.captureCursor { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8).task(id: cursor) { await model.loadMoreCaptures() } }
         }
     }
