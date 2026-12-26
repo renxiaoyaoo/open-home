@@ -193,8 +193,9 @@ private struct OpenGateWidgetView: View {
     // Large: two groups stacked, each group its own module + header,
     // so e.g. gates on top and the vehicle below (703 slice D).
     private var large: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             section(module: entry.module, gateLimit: 3, compactHeader: false)
+            Divider()
             section(module: entry.secondModule, gateLimit: 3, compactHeader: false)
         }
     }
@@ -208,25 +209,30 @@ private struct OpenGateWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Top strip (v3 final): no background, whole strip tappable into
-    /// the module tab; left OH mark + OpenHome (small: mark only, and
-    /// nothing after OpenHome), right just the module name + chevron
-    /// with no button background.
+    /// Top strip: no background, whole strip tappable into the module
+    /// tab; left is the icon-pattern logo + OpenHome at every size
+    /// (710 slice C, Ren item 8: 不是只有个 OH, small included),
+    /// right just the module name + chevron with no button
+    /// background. Both texts are single-line with truncation and
+    /// shrink-to-fit so selecting a module can never stretch the
+    /// strip (Ren item 4).
     private func header(module: OpenHomeWidgetModule, compact: Bool) -> some View {
         Link(destination: module.deepLink) {
-            HStack(spacing: 6) {
-                OpenHomeBrandMark(size: 20)
-                if !compact {
-                    Text("OpenHome")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                }
-                Spacer(minLength: 0)
+            HStack(spacing: 5) {
+                OpenHomeBrandMark(size: compact ? 17 : 20)
+                Text("OpenHome")
+                    .font((compact ? Font.footnote : Font.subheadline).weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Spacer(minLength: 4)
                 Text("\(module.title) ›")
-                    .font(.subheadline.weight(.semibold))
+                    .font((compact ? Font.footnote : Font.subheadline).weight(.semibold))
                     .foregroundStyle(Color.openHomeAccent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
-            .frame(maxWidth: .infinity, minHeight: 24)
+            .frame(maxWidth: .infinity, minHeight: 22)
             .contentShape(Rectangle())
         }
         .accessibilityLabel("进入 OpenHome \(module.title)页")
@@ -244,8 +250,8 @@ private struct OpenGateWidgetView: View {
                 HStack(spacing: 8) {
                     ForEach(entry.gates.prefix(gateLimit)) { gate in
                         Button(intent: OpenGateIntent(gateID: gate.id)) {
-                            gateCard(gate, iconSize: gateLimit == 1 ? 30 : 24,
-                                     nameFont: gateLimit == 1 ? .title3.weight(.bold) : .headline.weight(.bold))
+                            gateCard(gate, iconSize: gateLimit == 1 ? 28 : 22,
+                                     nameFont: gateLimit == 1 ? .title3.weight(.heavy) : .subheadline.weight(.heavy))
                         }
                         .buttonStyle(.plain)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -266,32 +272,44 @@ private struct OpenGateWidgetView: View {
     /// control writes need Ren's separate approval, task 310/703).
     private func moduleTile(module: OpenHomeWidgetModule) -> some View {
         Link(destination: module.deepLink) {
-            VStack(spacing: 6) {
+            // Compact fixed budget (710 slice C, Ren item 4: 选车辆时
+            // 文字把界面撑开了): small/medium bodies and each half of
+            // large are only ~125pt tall after the header, so the
+            // tile content must fit that — 40pt medallion, tight
+            // spacing, and every text single-line + shrink-to-fit
+            // instead of wrapping wider/taller than the widget.
+            VStack(spacing: 4) {
                 ZStack {
                     Circle()
                         .fill(Color.openHomeBrandYellow.opacity(0.45))
-                        .frame(width: 52, height: 52)
+                        .frame(width: 40, height: 40)
                     Image(systemName: module.symbol)
-                        .font(.title2.weight(.semibold))
+                        .font(.title3.weight(.semibold))
                         .foregroundStyle(Color.openHomeAccent)
                 }
                 Text(module.title)
                     .font(.headline.weight(.bold))
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text("点按进入\(module.title)页")
-                    .font(.footnote)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 if module == .auto {
                     // Reserved control row: intentionally empty of any
                     // button until vehicle controls are approved.
                     Text("车辆控制即将推出")
-                        .font(.caption)
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .frame(minHeight: 28)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(minHeight: 16)
                 }
             }
             .padding(.horizontal, 6)
-            .padding(.vertical, 8)
+            .padding(.vertical, 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
@@ -315,7 +333,7 @@ private struct OpenGateWidgetView: View {
     // lock.open.fill, failure red (703 slice D v3 final).
     private func gateCard(_ gate: GateWidgetGate, iconSize: CGFloat, nameFont: Font) -> some View {
         let state = state(for: gate)
-        return VStack(spacing: 5) {
+        return VStack(spacing: 4) {
             ZStack {
                 Circle()
                     .fill(state.tintColor.opacity(state.medallionOpacity))
@@ -329,27 +347,36 @@ private struct OpenGateWidgetView: View {
                         .foregroundStyle(state.color)
                 }
             }
+            // Hierarchy (710 slice C, Ren item 6): gate name is the
+            // primary line (heavy, primary colour); community name
+            // is clearly subordinate — caption2 regular at reduced
+            // opacity, one truncated line, never competing with or
+            // stretching past the gate name.
             Text(gate.name)
                 .font(nameFont)
                 .foregroundStyle(.primary)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.75)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
             if let status = state.statusText {
                 Text(status)
-                    .font(.footnote.weight(.bold))
+                    .font(.caption.weight(.bold))
                     .foregroundStyle(state.color)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             } else if let community = gate.communityName {
                 Text(community)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary.opacity(0.8))
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
@@ -396,9 +423,10 @@ private struct OpenGateWidgetView: View {
                         .foregroundStyle(state(for: gate).color)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(gate.name)
-                            .font(.headline)
+                            .font(.headline.weight(.heavy))
                             .lineLimit(1)
                             .truncationMode(.tail)
+                            .minimumScaleFactor(0.8)
                         if let status = state(for: gate).statusText {
                             Text(status)
                                 .font(.caption.weight(.bold))
@@ -406,9 +434,11 @@ private struct OpenGateWidgetView: View {
                                 .lineLimit(1)
                         } else if let community = gate.communityName {
                             Text(community)
-                                .font(.caption)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary.opacity(0.8))
                                 .lineLimit(1)
                                 .truncationMode(.tail)
+                                .minimumScaleFactor(0.8)
                         }
                     }
                     Spacer(minLength: 0)
@@ -434,19 +464,21 @@ private struct OpenGateWidgetView: View {
     /// to unfavourited gates (Ren 2026-12-26 v3 final).
     private var emptyGateState: some View {
         Link(destination: OpenHomeWidgetModule.gate.deepLink) {
-            VStack(spacing: 6) {
+            VStack(spacing: 4) {
                 Image(systemName: "star")
-                    .font(.title2.weight(.semibold))
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(Color.openHomeAccent)
                 Text("暂无收藏门禁")
-                    .font(.headline.weight(.bold))
+                    .font(.subheadline.weight(.bold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Text("在 App 门禁页点星标收藏，收藏的门会按顺序显示在这里")
-                    .font(.caption)
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
             }
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
