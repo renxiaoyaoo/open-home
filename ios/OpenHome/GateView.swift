@@ -93,10 +93,13 @@ final class GateViewModel {
         // cooldown also stops repeat taps right after success and
         // taps racing the widget. A failure releases it for retry.
         guard GateWidgetStore.beginOpen(gateID: resource.id) else {
+            OpenHomeUnlockFeedback.rejected()
             notify("已在打开\(resource.name)，请勿重复点按")
             return
         }
-        OpenHomeUnlockFeedback.began()
+        // Press-down haptic already fired in GateCardPressStyle
+        // (710 slice D); here just prime success haptics + latch.
+        OpenHomeUnlockFeedback.prepare()
         failedAt.removeValue(forKey: resource.id)
         openingID = resource.id
         busyID = resource.id; defer { busyID = nil; openingID = nil }
@@ -197,22 +200,26 @@ final class GateViewModel {
     }
 }
 
-/// Whole-card press feedback (tasks 482/703): pressing a gate card
-/// floods it with the accent color and a thick accent ring while it
-/// shrinks, so the tap is unmistakable the instant a finger lands.
+/// Whole-card press feedback (tasks 482/703, strengthened 710
+/// slice D): the instant a finger lands the whole card floods with
+/// brand yellow, takes a full-strength 4pt accent ring, shrinks to
+/// 0.94 and fires a medium impact — visual + haptic together, not
+/// on release. (The widget cannot use a custom ButtonStyle, so its
+/// equivalent is the strengthened opening state flood + ring.)
 private struct GateCardPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .overlay {
                 RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
-                    .fill(Color.openHomeAccent.opacity(configuration.isPressed ? 0.35 : 0))
+                    .fill(Color.openHomeBrandYellow.opacity(configuration.isPressed ? 0.55 : 0))
                     .overlay {
                         RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
-                            .strokeBorder(Color.openHomeAccent.opacity(configuration.isPressed ? 0.9 : 0), lineWidth: 3)
+                            .strokeBorder(Color.openHomeAccent.opacity(configuration.isPressed ? 1 : 0), lineWidth: 4)
                     }
             }
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+            .sensoryFeedback(.impact(weight: .medium, intensity: 1), trigger: configuration.isPressed) { _, pressed in pressed }
     }
 }
 
@@ -352,7 +359,7 @@ struct GateView: View {
                                 }
                                 .overlay {
                                     RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
-                                        .strokeBorder(state.color.opacity(state == .idle ? 0 : 0.85), lineWidth: 2)
+                                        .strokeBorder(state.color.opacity(state == .idle ? 0 : 0.95), lineWidth: 3)
                                 }
                         }
                         .contentShape(RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous))

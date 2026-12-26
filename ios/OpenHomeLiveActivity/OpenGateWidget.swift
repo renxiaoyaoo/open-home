@@ -387,7 +387,7 @@ private struct OpenGateWidgetView: View {
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
-                        .strokeBorder(state == .idle ? Color.white.opacity(0.45) : state.color.opacity(0.85), lineWidth: state == .idle ? 1 : 2)
+                        .strokeBorder(state == .idle ? Color.white.opacity(0.45) : state.color.opacity(0.95), lineWidth: state == .idle ? 1 : 3)
                 }
         }
         .contentShape(RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous))

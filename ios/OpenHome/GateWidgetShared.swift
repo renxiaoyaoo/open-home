@@ -358,12 +358,15 @@ enum GateCardState: Equatable {
     }
 
     /// Whole-card tint strength; opening is the strongest so a tap is
-    /// unmistakable even before the request returns.
+    /// unmistakable even before the request returns. Raised in task
+    /// 710 slice D (Ren: feedback 有的没生效、还是太弱): the widget
+    /// has no press style (.plain only), so this state flood plus
+    /// the 3pt ring is its instant tap feedback.
     var tintOpacity: Double {
         switch self {
         case .idle: 0
-        case .opening: 0.28
-        case .success, .failure: 0.20
+        case .opening: 0.45
+        case .success, .failure: 0.34
         }
     }
 
@@ -371,7 +374,7 @@ enum GateCardState: Equatable {
     /// every active state — opening stays light, never dark
     /// (Ren 2026-12-26: 开门中保持浅底，medallion 深一档).
     var medallionOpacity: Double {
-        self == .idle ? 0.45 : 0.65
+        self == .idle ? 0.45 : 0.90
     }
 
     var symbol: String {
@@ -389,27 +392,64 @@ enum GateCardState: Equatable {
 }
 
 /// Haptic + sound feedback for opening a gate, shared by the app and
-/// the widget intent: light impact when the open starts, success
-/// notification + unlock-click.wav only after a confirmed open,
-/// error notification on failure. In the widget extension the system
-/// may suppress haptics/audio; the card state above is the visual
-/// fallback and Ren verifies sound/vibration on device (task 703).
+/// the widget intent (strengthened task 710 slice D, Ren: 按压反馈、
+/// 音效、震动有的并没有生效，并且还是太弱). Audit findings fixed
+/// here: began() was a bare .light impact from a fresh generator
+/// (weak, unprepared); the latch player was only created after the
+/// confirmed open, so decode/session setup ate its attack; repeat
+/// taps inside the cooldown got no haptic at all. Now: generators
+/// are retained and prepared, began is a full-intensity medium
+/// impact, the player is preloaded at began/prepare and played at
+/// volume 1.0 on the .playback session (ignores the silent switch,
+/// mixes with other audio), failure adds a heavy impact under the
+/// error notification, and a rejected repeat tap warns. The wav
+/// itself is already ~0.95 peak / 0.5s and ships in BOTH the app
+/// and extension Resources (pbxproj A80000000000000000000001 /
+/// A00200000000000000000013), so Bundle.main resolves it in either
+/// process. In the widget extension the system may still suppress
+/// haptics/audio; the strengthened card state above is the visual
+/// fallback and Ren verifies sound/vibration on device.
 @MainActor
 enum OpenHomeUnlockFeedback {
+    private static let impact = UIImpactFeedbackGenerator(style: .medium)
+    private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
+    private static let notification = UINotificationFeedbackGenerator()
     private static var player: AVAudioPlayer?
     private static var completion: Task<Void, Never>?
-    static func began() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+
+    /// Prime generators and preload the latch so success feedback is
+    /// instant. The app calls this on tap (its press-down haptic
+    /// comes from GateCardPressStyle); the widget intent, which has
+    /// no press style, calls began() instead.
+    static func prepare() {
+        impact.prepare()
+        heavy.prepare()
+        notification.prepare()
+        loadPlayer()
+    }
+
+    static func began() {
+        prepare()
+        impact.impactOccurred(intensity: 1)
+    }
+
+    /// Repeat tap inside the cooldown: warn instead of silence.
+    static func rejected() {
+        notification.prepare()
+        notification.notificationOccurred(.warning)
+    }
+
     static func succeeded() {
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        notification.notificationOccurred(.success)
         completion?.cancel()
-        player?.stop()
+        loadPlayer()
+        guard let sound = player else { return }
         do {
-            guard let url = Bundle.main.url(forResource: "unlock-click", withExtension: "wav") else { return }
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .default, options: .mixWithOthers)
             try session.setActive(true)
-            let sound = try AVAudioPlayer(contentsOf: url)
-            player = sound
+            sound.volume = 1
+            sound.currentTime = 0
             guard sound.play() else { releaseAudio(); return }
             completion = Task {
                 do { try await Task.sleep(for: .seconds(sound.duration + 0.1)) } catch { return }
@@ -420,9 +460,24 @@ enum OpenHomeUnlockFeedback {
             print("OpenHome: unlock audio unavailable")
         }
     }
+
+    private static func loadPlayer() {
+        guard player == nil,
+              let url = Bundle.main.url(forResource: "unlock-click", withExtension: "wav"),
+              let sound = try? AVAudioPlayer(contentsOf: url) else { return }
+        sound.volume = 1
+        sound.prepareToPlay()
+        player = sound
+    }
+
     private static func releaseAudio() {
+        player?.stop()
         player = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
-    static func failed() { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+
+    static func failed() {
+        notification.notificationOccurred(.error)
+        heavy.impactOccurred(intensity: 1)
+    }
 }

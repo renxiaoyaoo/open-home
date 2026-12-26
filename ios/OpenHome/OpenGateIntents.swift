@@ -38,6 +38,7 @@ struct OpenGateIntent: AppIntent {
         // Duplicate-tap guard (task 482): a repeat tap inside the
         // cooldown returns without calling the provider again.
         guard GateWidgetStore.beginOpen(gateID: gateID) else {
+            await OpenHomeUnlockFeedback.rejected()
             let name = GateWidgetStore.gate(id: gateID)?.name ?? "门禁"
             return .result(dialog: "已在打开\(name)，请勿重复点按")
         }
