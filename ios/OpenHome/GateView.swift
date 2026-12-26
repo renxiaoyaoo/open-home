@@ -484,6 +484,9 @@ private struct GuestLinkResultView: View {
 private struct GuestGrantEditor: View {
     let doors: [GateResource]
     let client: APIClient
+    // New temporary grants are picked from favorites only; regenerating an
+    // existing grant keeps its doors even if one was un-favorited since.
+    private var favorites: [GateResource] { doors.filter(\.selected) }
     @Environment(\.dismiss) private var dismiss
     @State private var selection: [String: GuestDoorSelection] = [:]
     @State private var durationMinutes = 90.0
@@ -497,7 +500,13 @@ private struct GuestGrantEditor: View {
                 else {
                     Text("选择门禁").font(.headline)
                     OpenHomePanel {
-                        ForEach(Array(doors.enumerated()), id: \.element.id) { index, door in
+                        if favorites.isEmpty {
+                            Text("暂无收藏门禁，请先在门禁页收藏门禁，再新建临时门禁。")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity).padding(.vertical, 24)
+                                .accessibilityIdentifier("guest-no-favorites")
+                        }
+                        ForEach(Array(favorites.enumerated()), id: \.element.id) { index, door in
                             Button {
                                 if selection[door.id] == nil { selection[door.id] = GuestDoorSelection() }
                                 else { selection.removeValue(forKey: door.id) }
@@ -528,7 +537,7 @@ private struct GuestGrantEditor: View {
                                         .accessibilityIdentifier("guest-entrance-\(door.id)")
                                 }
                             }
-                            if index < doors.count - 1 { Divider() }
+                            if index < favorites.count - 1 { Divider() }
                         }
                     }
                     OpenHomePanel {
@@ -550,7 +559,7 @@ private struct GuestGrantEditor: View {
                     HStack { if busy { ProgressView() }; Text("生成链接") }.frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large)
-                .disabled(selection.isEmpty || busy)
+                .disabled(selection.isEmpty || favorites.isEmpty || busy)
                 .accessibilityIdentifier("guest-create").accessibilityLabel("生成链接")
                 .padding(16).background(.bar)
             }
@@ -568,7 +577,7 @@ private struct GuestGrantEditor: View {
         struct Choice: Encodable, Sendable { let id: String; let entrance: Bool; let maxUses: Int }
         struct Body: Encodable, Sendable { let doors: [Choice]; let durationMinutes: Int }
         do {
-            let response: Envelope<GuestGrant> = try await client.send("guest-grants", method: "POST", body: Body(doors: doors.filter { selection[$0.id] != nil }.map { Choice(id: $0.id, entrance: selection[$0.id]!.entrance, maxUses: selection[$0.id]!.maxUses) }, durationMinutes: Int(durationMinutes)))
+            let response: Envelope<GuestGrant> = try await client.send("guest-grants", method: "POST", body: Body(doors: favorites.filter { selection[$0.id] != nil }.map { Choice(id: $0.id, entrance: selection[$0.id]!.entrance, maxUses: selection[$0.id]!.maxUses) }, durationMinutes: Int(durationMinutes)))
             created = response.data
         } catch { self.error = error.localizedDescription }
     }

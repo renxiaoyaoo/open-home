@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, Copy, Plus, LoaderCircle } from "lucide-react";
 import type { GuestAuditEvent, GuestGrant } from "../lib/guest-contract";
 
-type Door = { id: string; name: string; communityName?: string | null; canAggregate: boolean };
+type Door = { id: string; name: string; communityName?: string | null; canAggregate: boolean; selected?: boolean };
 type Choice = { entrance: boolean; maxUses: number };
 type CreatedGrant = GuestGrant & { shareURL: string };
 const states: Record<string, string> = { active: "有效", expired: "已到期", revoked: "已失效", exhausted: "次数已用完" };
@@ -51,8 +51,9 @@ export function GuestAccessManager({ doors, onClose }: { doors: Door[]; onClose:
     try { await operation(); } catch (error) { setMessage(error instanceof Error ? error.message : "操作失败"); }
     finally { setBusy(false); }
   }
+  const favorites = doors.filter(door => door.selected);
   async function create(templateGrantId?: string) {
-    const value = await api<CreatedGrant>("", { method: "POST", body: JSON.stringify(templateGrantId ? { templateGrantId } : { durationMinutes, doors: doors.filter(door => selection[door.id]).map(door => ({ id: door.id, ...selection[door.id] })) }) });
+    const value = await api<CreatedGrant>("", { method: "POST", body: JSON.stringify(templateGrantId ? { templateGrantId } : { durationMinutes, doors: favorites.filter(door => selection[door.id]).map(door => ({ id: door.id, ...selection[door.id] })) }) });
     setCreated(value); setCopied(false); setDurationMinutes(value.durationMinutes);
     setSelection(Object.fromEntries(value.doors.map(({ id, entrance, maxUses }) => [id, { entrance, maxUses }])));
     setGrants(await api<GuestGrant[]>("")); setPage("share");
@@ -68,7 +69,7 @@ export function GuestAccessManager({ doors, onClose }: { doors: Door[]; onClose:
       {message && <p role="alert" className="rounded-[10px] border border-[#b66b58] p-3 text-sm text-[#9b4d38]">{message}</p>}
       {page === "create" && <section className="space-y-5">
         <fieldset disabled={busy} className="min-w-0 space-y-3"><legend className="mb-2 font-semibold">选择门禁</legend>
-          <div className="divide-y divide-[#dedbd3] rounded-[10px] bg-[#fbfaf7] px-4">{doors.map(door => <div key={door.id} className="py-3">
+          <div className="divide-y divide-[#dedbd3] rounded-[10px] bg-[#fbfaf7] px-4">{!favorites.length && <p className="py-6 text-center text-sm text-[#69665f]">暂无收藏门禁，请先在门禁页收藏门禁，再新建临时门禁。</p>}{favorites.map(door => <div key={door.id} className="py-3">
             <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="h-5 w-5" checked={door.id in selection} onChange={event => setSelection(current => { const next = { ...current }; if (event.target.checked) next[door.id] = { entrance: false, maxUses: 2 }; else delete next[door.id]; return next; })} /><span><strong className="block">{door.name}</strong><span className="text-xs text-[#69665f]">{door.communityName}</span></span></label>
             {selection[door.id] && <div className="ml-8 mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
               <label className="flex min-h-11 items-center gap-2 text-sm">可开<select aria-label={`${door.name}可开次数`} className="min-h-11 rounded-lg border border-[#dedbd3] bg-[#fbfaf7] px-3 text-base" value={selection[door.id].maxUses} onChange={event => update(door.id, { maxUses: Number(event.target.value) })}>{Array.from({ length: 5 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}</select>次</label>
@@ -77,7 +78,7 @@ export function GuestAccessManager({ doors, onClose }: { doors: Door[]; onClose:
           </div>)}</div>
           <label className="block rounded-[10px] bg-[#fbfaf7] p-4"><span className="flex justify-between font-medium"><span>有效期</span><output>{durationMinutes / 60} 小时</output></span><input className="min-h-11 w-full accent-[#9a654f]" type="range" min="60" max="180" step="30" value={durationMinutes} aria-label="有效期" aria-valuetext={`${durationMinutes / 60} 小时`} onChange={event => setDurationMinutes(Number(event.target.value))} /><span className="flex justify-between text-xs text-[#69665f]"><span>1 小时</span><span>3 小时</span></span></label>
         </fieldset>
-        <button className="primary-button w-full bg-[#9a654f]" disabled={busy || !Object.keys(selection).length} onClick={() => void run(() => create())}>{busy ? "生成中…" : "生成链接"}</button>
+        <button className="primary-button w-full bg-[#9a654f]" disabled={busy || !favorites.some(door => selection[door.id])} onClick={() => void run(() => create())}>{busy ? "生成中…" : "生成链接"}</button>
         {!!grants.length && <button className="secondary-button w-full" disabled={busy} onClick={() => void run(showRecords)}>返回记录</button>}
       </section>}
       {page === "share" && created && <section className="space-y-5">

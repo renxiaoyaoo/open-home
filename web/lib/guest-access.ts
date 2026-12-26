@@ -2,6 +2,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { getDb } from "../db/index.ts";
 import { openPublicDoor, refreshPublicDoors } from "./access-service.ts";
 import { openSession, sealSession, stableOpaqueId } from "./session-crypto.ts";
+import { readDoorHandle } from "./door-handle.ts";
+import type { PublicDoor } from "./public-door.ts";
 import type { GuestAuditEvent } from "./guest-contract.ts";
 import { guestShareURL } from "./guest-origin.ts";
 
@@ -18,6 +20,25 @@ const attemptColumns = "id,door_id AS doorId,request_key AS requestKey,state,cre
 const durations = [60, 90, 120, 150, 180];
 const pendingLifetime = 60_000;
 function doorsOf(grant: Grant) { return openSession<GrantDoor[]>(grant.encryptedDoors).map((door) => ({ ...door, maxUses: door.maxUses ?? 2 })); }
+function handleKey(handle: string) {
+  try { const door = readDoorHandle(handle); return `${door.communityId}:${door.doorControlId}`; }
+  catch { return null; }
+}
+// A template door must still resolve to a door the accounts can use right
+// now. The stored id embeds the account id, so re-login changes every id;
+// fall back to the physical door in the stored handle, then to a unique
+// name+community match. Anything else is genuinely unavailable.
+function resolveTemplateDoor(template: GrantDoor, doors: PublicDoor[]) {
+  const byId = doors.find((door) => door.id === template.id);
+  if (byId) return byId;
+  const key = handleKey(template.handle);
+  if (key) {
+    const matches = doors.filter((door) => handleKey(door.handle) === key);
+    if (matches.length) return matches.find((door) => door.selected) ?? matches[0];
+  }
+  const named = doors.filter((door) => door.name === template.name && (door.communityName ?? null) === (template.communityName ?? null));
+  return named.length === 1 ? named[0] : undefined;
+}
 function effectiveState(attempt: Attempt): AttemptState { return attempt.state === "pending" && attempt.createdAt <= Date.now() - pendingLifetime ? "unknown" : attempt.state; }
 function consumes(state: AttemptState) { return ["pending", "success", "unknown"].includes(state); }
 function validID(value: string) { if (!/^[0-9a-f-]{36}$/i.test(value)) throw new GuestAccessError("通行记录不存在", 404); return value; }
@@ -49,10 +70,12 @@ export async function createGuestGrant(input: unknown, publicAPIURL: string) {
   const body = input as { doors?: unknown; durationMinutes?: unknown; templateGrantId?: unknown };
   let selections = body?.doors;
   let durationMinutes = body?.durationMinutes ?? 90;
+  let templateDoors: GrantDoor[] | undefined;
   if (body?.templateGrantId !== undefined) {
     if (typeof body.templateGrantId !== "string" || selections !== undefined) throw new GuestAccessError("通行配置无效");
     const template = await grantByID(body.templateGrantId);
-    selections = doorsOf(template).map(({ id, entrance, maxUses }) => ({ id, entrance, maxUses }));
+    templateDoors = doorsOf(template);
+    selections = templateDoors.map(({ id, entrance, maxUses }) => ({ id, entrance, maxUses }));
     durationMinutes = body.durationMinutes ?? (template.expiresAt - template.createdAt) / 60_000;
   }
   if (typeof durationMinutes !== "number" || !durations.includes(durationMinutes)) throw new GuestAccessError("有效期须为 1 至 3 小时，每半小时一档");
@@ -60,14 +83,24 @@ export async function createGuestGrant(input: unknown, publicAPIURL: string) {
   const choices = selections as Array<{ id?: unknown; entrance?: unknown; maxUses?: unknown }>;
   if (choices.some((d) => !d || typeof d.id !== "string" || typeof d.entrance !== "boolean") || new Set(choices.map((d) => d.id)).size !== choices.length) throw new GuestAccessError("门禁选择无效");
   const available = await refreshPublicDoors();
-  const doors = choices.map((choice) => {
-    const door = available.doors.find((d) => d.id === choice.id);
-    if (!door) throw new GuestAccessError("所选门禁已不可用，请刷新后重试");
+  const doors = choices.map((choice, index) => {
+    const template = templateDoors?.[index];
+    const door = template ? resolveTemplateDoor(template, available.doors) : available.doors.find((d) => d.id === choice.id);
+    if (!door) {
+      // A failed account silently drops its doors from the refresh; say so
+      // instead of claiming the door itself is gone.
+      if (available.failedAccountCount > 0) throw new GuestAccessError(available.expiredAccountCount > 0 ? "账号登录已过期，门禁刷新失败，请重新登录后重试" : "账号门禁刷新失败，请稍后重试", 502);
+      throw new GuestAccessError("所选门禁已不可用，请刷新后重试");
+    }
+    // New grants are picked from favorites only; regenerating a template
+    // keeps its doors even if one was un-favorited since.
+    if (!template && !door.selected) throw new GuestAccessError("只能选择已收藏的门禁，请先收藏后重试");
     if (choice.entrance && !door.canAggregate) throw new GuestAccessError("此门禁不支持聚合开启，请单独开门");
     const maxUses = choice.maxUses ?? 2;
     if (typeof maxUses !== "number" || !Number.isInteger(maxUses) || maxUses < 1 || maxUses > 5) throw new GuestAccessError("每扇门可开次数须为 1 至 5 次");
     return { maxUses, id: door.id, name: door.name, communityName: door.communityName ?? null, handle: door.handle, entrance: choice.entrance as boolean };
   });
+  if (new Set(doors.map((door) => door.id)).size !== doors.length) throw new GuestAccessError("门禁选择无效");
   const now = Date.now(); const id = randomUUID(); const token = randomBytes(32).toString("base64url");
   const shareURL = guestShareURL(publicAPIURL, token);
   await (await getDb()).prepare("INSERT INTO guest_grants (id,token_hash,encrypted_doors,encrypted_token,created_at,expires_at) VALUES (?,?,?,?,?,?)")

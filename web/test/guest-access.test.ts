@@ -55,12 +55,13 @@ test("guest grants enforce scope, independent quotas, batch outcomes, replay, co
     properties: { program: "program", power: "power" }, actions: { start: "start", pause: "pause", schedule: "schedule", cancelSchedule: "cancel" },
   } });
   const originalFetch = globalThis.fetch;
-  const sends: number[] = []; let rejectDoor = 0; let uncertainDoor = 0; let unitDoorAvailable = true;
+  const sends: number[] = []; let rejectDoor = 0; let uncertainDoor = 0; let unitDoorAvailable = true; let favoriteIds: number[] | null = null;
   const door = (id: number) => ({ doorControlId: id, doorControlName: `测试门 ${id}` });
   globalThis.fetch = async (input) => {
     const url = new URL(String(input));
+    if (url.searchParams.get("sessionId") === "expired") return Response.json({ code: 40002, msg: "登录已超时" });
     if (url.pathname === "/groups") return Response.json({ code: 0, data: [{ communityId: 8, communityName: "测试小区" }] });
-    if (url.pathname === "/home") return Response.json({ code: 0, data: { userDoorDTOS: unitDoorAvailable ? [door(1), door(2), door(3)] : [door(1), door(2)] } });
+    if (url.pathname === "/home") return Response.json({ code: 0, data: { userDoorDTOS: (unitDoorAvailable ? [1, 2, 3] : [1, 2]).filter((id) => !favoriteIds || favoriteIds.includes(id)).map(door) } });
     if (url.pathname === "/all") return Response.json({ code: 0, data: { gateDoorList: [door(1), door(2)], buildingDoorList: unitDoorAvailable ? [door(3)] : [], customDoorList: [] } });
     assert.equal(url.pathname, "/operate");
     const id = Number(url.searchParams.get("doorControlId")); sends.push(id);
@@ -176,6 +177,35 @@ test("guest grants enforce scope, independent quotas, batch outcomes, replay, co
     const fresh = await createGuestGrant({ templateGrantId: varying.id }, "https://native.example/api/v1");
     assert.deepEqual(fresh.doors.map(d => d.maxUses), [1, 3, 5]);
     assert.deepEqual(fresh.doors.map(d => d.remaining), [1, 3, 5]);
+
+    // New grants may only pick favorites; a template keeps its doors even
+    // after one is un-favorited.
+    favoriteIds = [1, 2];
+    const unfavorited = (await refreshPublicDoors()).doors.find((d) => d.name === "测试门 3")!;
+    assert.equal(unfavorited.selected, false);
+    await assert.rejects(() => createGuestGrant({ doors: [{ id: unfavorited.id, entrance: false }] }, "https://native.example/api/v1"), /只能选择已收藏的门禁/);
+    const keptTemplate = await createGuestGrant({ templateGrantId: varying.id }, "https://native.example/api/v1");
+    assert.deepEqual(keptTemplate.doors.map((d) => d.name), ["测试门 1", "测试门 2", "测试门 3"]);
+    favoriteIds = null;
+
+    // One expired account among healthy ones must not be reported as the
+    // door itself being unavailable.
+    await saveCentralSession("expired-account", "13900139000", "过期", { sessionId: "expired", signingToken: "expired", openId: "expired", context: { cookies: {} } });
+    unitDoorAvailable = false;
+    await assert.rejects(() => createGuestGrant({ templateGrantId: template.id }, "https://native.example/api/v1"), /账号登录已过期，门禁刷新失败/);
+    unitDoorAvailable = true;
+    await (await getDb()).prepare("DELETE FROM accounts WHERE id=?").bind("expired-account").run();
+
+    // Re-login under a new account id changes every door id; regenerating
+    // must still resolve the same physical doors from the template.
+    await saveCentralSession("relogin-account", "13700137000", "重登", { sessionId: "test", signingToken: "test", openId: "test", context: { cookies: {} } });
+    await (await getDb()).prepare("DELETE FROM accounts WHERE id=?").bind("test-account").run();
+    const reloginDoors = (await refreshPublicDoors()).doors;
+    assert.equal(reloginDoors.some((d) => choices.some((c) => c.id === d.id)), false, "door ids embed the account id");
+    const regenerated = await createGuestGrant({ templateGrantId: varying.id }, "https://native.example/api/v1");
+    assert.deepEqual(regenerated.doors.map((d) => d.name), ["测试门 1", "测试门 2", "测试门 3"]);
+    assert.deepEqual(regenerated.doors.map((d) => d.id), reloginDoors.map((d) => d.id));
+    assert.deepEqual(regenerated.doors.map((d) => d.maxUses), [1, 3, 5]);
 
   } finally {
     globalThis.fetch = originalFetch;
