@@ -176,11 +176,12 @@ private struct OpenGateWidgetView: View {
             if family == .accessoryCircular || family == .accessoryRectangular {
                 Color.clear
             } else {
-                // A light base (v3 final); dark mode keeps the warm dark.
+                // Icon-yellow base (710 slice A); dark mode keeps
+                // the warm dark with an amber cast.
                 LinearGradient(
                     colors: colorScheme == .dark
-                        ? [Color(red: 0.16, green: 0.15, blue: 0.13), Color(red: 0.10, green: 0.10, blue: 0.09)]
-                        : [Color(red: 0.94, green: 0.92, blue: 0.89), Color(red: 0.86, green: 0.83, blue: 0.78)],
+                        ? [Color(red: 0.165, green: 0.129, blue: 0.075), Color(red: 0.090, green: 0.078, blue: 0.063)] // #2A2113 -> #171410
+                        : [Color(red: 1.000, green: 0.965, blue: 0.871), Color(red: 0.984, green: 0.890, blue: 0.631)], // #FFF6DE -> #FBE3A1
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -268,7 +269,7 @@ private struct OpenGateWidgetView: View {
             VStack(spacing: 6) {
                 ZStack {
                     Circle()
-                        .fill(Color.openHomeAccent.opacity(0.14))
+                        .fill(Color.openHomeBrandYellow.opacity(0.45))
                         .frame(width: 52, height: 52)
                     Image(systemName: module.symbol)
                         .font(.title2.weight(.semibold))
@@ -317,7 +318,7 @@ private struct OpenGateWidgetView: View {
         return VStack(spacing: 5) {
             ZStack {
                 Circle()
-                    .fill(state.color.opacity(state.medallionOpacity))
+                    .fill(state.tintColor.opacity(state.medallionOpacity))
                     .frame(width: iconSize + 22, height: iconSize + 22)
                 if state == .opening {
                     ProgressView()
@@ -355,7 +356,7 @@ private struct OpenGateWidgetView: View {
                 .fill(Color.openHomeSurface.opacity(0.92))
                 .overlay {
                     RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
-                        .fill(state.color.opacity(state.tintOpacity))
+                        .fill(state.tintColor.opacity(state.tintOpacity))
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)

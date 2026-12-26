@@ -66,8 +66,9 @@ struct RootView: View {
                         Label("尚未添加模块", systemImage: "square.grid.2x2")
                     } actions: {
                         Button("添加模块", systemImage: "plus") { showingModules = true }
-                            .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
+                            .buttonStyle(.borderedProminent).openHomeProminent().buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
                     }
+                    .openHomePageBackground()
                     .navigationTitle("")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar { moduleToolbar }
@@ -280,6 +281,7 @@ private struct ModuleManagementView: View {
                 }
                 if let errorMessage { Section { OpenHomeNotice(message: errorMessage, kind: .error) }.listRowInsets(EdgeInsets()) }
             }
+            .openHomeFormBackground()
             .navigationTitle("模块")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
@@ -317,7 +319,7 @@ private struct ConnectionSetupView: View {
                         Label("扫描二维码", systemImage: "qrcode.viewfinder")
                             .frame(maxWidth: .infinity, minHeight: 32)
                     }
-                    .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius))
+                    .buttonStyle(.borderedProminent).openHomeProminent().buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius))
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                 }
@@ -332,7 +334,7 @@ private struct ConnectionSetupView: View {
                                 .font(.system(.title3, design: .monospaced).weight(.semibold))
                                 .onChange(of: activationCode) { _, value in activationCode = formattedActivationCode(value) }
                             Button(isActivating ? "正在连接…" : "连接") { Task { await activate() } }
-                                .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius))
+                                .buttonStyle(.borderedProminent).openHomeProminent().buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius))
                                 .frame(maxWidth: .infinity)
                                 .disabled(activationCode.count != 9 || isActivating)
                         }
@@ -357,12 +359,13 @@ private struct ConnectionSetupView: View {
                 }
                 Section {
                     Button("继续") { do { model.connection = try ConnectionStore().saveDirect(providers: directProviders) } catch { errorMessage = error.localizedDescription } }
-                        .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).frame(maxWidth: .infinity).disabled(directProviders.isEmpty)
+                        .buttonStyle(.borderedProminent).openHomeProminent().buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).frame(maxWidth: .infinity).disabled(directProviders.isEmpty)
                 }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 if let errorMessage { Section { OpenHomeNotice(message: errorMessage, kind: .error) }.listRowInsets(EdgeInsets()) }
             }
         }
         .formStyle(.grouped)
+        .openHomeFormBackground()
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarLeading) { OpenHomeBrandHeader() } }
@@ -537,10 +540,11 @@ private struct DirectLoginView: View {
                         Button("获取验证码") { Task { await requestCode() } }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).disabled(account.isEmpty || isBusy)
                     }
                 }
-                Button(isBusy ? "正在登录…" : "登录") { Task { await signIn() } }.buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large).disabled(account.isEmpty || secret.isEmpty || isBusy)
+                Button(isBusy ? "正在登录…" : "登录") { Task { await signIn() } }.buttonStyle(.borderedProminent).openHomeProminent().buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large).disabled(account.isEmpty || secret.isEmpty || isBusy)
                 if let message { Text(message).font(.caption).foregroundStyle(.red) }
             }.padding(OpenHomeStyle.panelPadding).background(Color.openHomeSurface, in: RoundedRectangle(cornerRadius: OpenHomeStyle.panelCornerRadius, style: .continuous)).padding(OpenHomeStyle.pagePadding).frame(maxWidth: 520)
         }
+        .openHomePageBackground()
     }
 
     @MainActor private func requestCode() async {
@@ -568,6 +572,7 @@ private struct ModuleUnavailableView: View {
     let message: String
     var body: some View {
         ContentUnavailableView(message, systemImage: module.symbol)
+            .openHomePageBackground()
     }
 }
 
@@ -595,7 +600,7 @@ struct OpenHomeResourceTitle: View {
             // crosses 5 minutes even if no refresh happens meanwhile.
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 if let label = DisplayCache.refreshLabel(refreshedAt, now: context.date) {
-                    Text(label).font(.caption.weight(.semibold)).foregroundStyle(.yellow).lineLimit(1)
+                    Text(label).font(.caption.weight(.semibold)).foregroundStyle(Color.openHomeAccent).lineLimit(1)
                 }
             }
         }
@@ -630,6 +635,7 @@ struct OpenHomeUnavailable: View {
     var action: (() -> Void)? = nil
 
     var body: some View {
+        Group {
         if let actionTitle, let action, let description, !description.isEmpty {
             ContentUnavailableView {
                 Label("暂时无法加载", systemImage: systemImage)
@@ -653,6 +659,8 @@ struct OpenHomeUnavailable: View {
         } else {
             ContentUnavailableView(title, systemImage: systemImage)
         }
+        }
+        .openHomePageBackground()
     }
 }
 
@@ -744,6 +752,7 @@ private struct OpenHomeSelfTestView: View {
                     }
                 }
             }
+            .openHomeFormBackground()
             .navigationTitle("自测")
             .toolbar { ToolbarItem(placement: .confirmationAction) {
                 Button("完成") { dismiss() } } }

@@ -217,6 +217,8 @@ struct CenterAccountManagementView: View {
     }
 
     @ViewBuilder private var loginSection: some View {
+        // Same panel treatment as DirectLoginView (710 slice A).
+        OpenHomePanel {
         VStack(alignment: .leading, spacing: 12) {
             Text(provider == .gate && !currentAccounts.isEmpty ? "添加账号" : "登录").font(.headline)
             TextField("手机号", text: $mobile)
@@ -236,8 +238,9 @@ struct CenterAccountManagementView: View {
             Button { Task { await signIn() } } label: {
                 HStack { if model.isBusy { ProgressView() }; Text("登录") }.frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
+            .buttonStyle(.borderedProminent).openHomeProminent().buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
             .disabled(model.isBusy || mobile.count != 11 || secret.isEmpty)
+        }
         }
     }
 

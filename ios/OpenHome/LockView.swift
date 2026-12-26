@@ -162,7 +162,7 @@ struct LockView: View {
                         Button { Task { await model.createPassword() } } label: {
                             Label(model.temporaryPassword == nil ? "查看密码" : "重新生成密码", systemImage: "key").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large).disabled(model.isCreatingPassword)
+                        .buttonStyle(.borderedProminent).openHomeProminent().buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large).disabled(model.isCreatingPassword)
                         Picker("内容", selection: $page) { ForEach(Page.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
                         if page == .security {
                             Picker("记录", selection: $recordKind) { ForEach(LockViewModel.RecordKind.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
@@ -184,6 +184,7 @@ struct LockView: View {
             } else if model.isLoading || !model.hasFinishedInitialLoad { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
             else { OpenHomeUnavailable(title: "暂无门锁", systemImage: "lock.shield", description: model.message, actionTitle: "重试") { Task { await model.load() } } }
         }
+        .openHomePageBackground()
         .safeAreaInset(edge: .bottom) { if let notice = model.notice { OpenHomeNotice(message: notice, kind: .success).padding(OpenHomeStyle.pagePadding) } }
         .onChange(of: appModel.sessionRevision) { _, _ in model.discardDisplayedContent() }
         // Selected tab only, and 30s: one lock load is 5 parallel
@@ -299,5 +300,3 @@ private struct RotatedVideo: View {
         .aspectRatio(3 / 4, contentMode: .fit)
     }
 }
-
-private extension Color { static let openHomeLock = Color(red: 0.397, green: 0.438, blue: 0.333) }

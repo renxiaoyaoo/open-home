@@ -190,7 +190,7 @@ struct DryerView: View {
                             }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).disabled(model.isOperating)
                             Button { Task { await model.primaryAction() } } label: {
                                 Label(actionTitle(value.state), systemImage: actionSymbol(value.state)).frame(maxWidth: .infinity)
-                            }.buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).disabled(model.isOperating || value.state == .off)
+                            }.buttonStyle(.borderedProminent).openHomeProminent().buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).disabled(model.isOperating || value.state == .off)
                         }.controlSize(.large)
                         Text("程序").font(OpenHomeStyle.sectionTitleFont)
                         Picker("分类", selection: $model.programGroup) { ForEach(["日常程序", "特定材质", "DIY"], id: \.self) { Text($0).tag($0) } }
@@ -224,6 +224,7 @@ struct DryerView: View {
             } else if model.isLoading || !model.hasFinishedInitialLoad { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
             else { OpenHomeUnavailable(title: "暂无干衣机", systemImage: "washer", description: model.message, actionTitle: "重试") { Task { await model.refresh() } } }
         }
+        .openHomePageBackground()
         .onChange(of: appModel.sessionRevision) { _, _ in model.discardDisplayedContent() }
         .refreshable { await model.refresh() }
         .confirmationDialog("关机？", isPresented: $confirmsPowerOff, titleVisibility: .visible) {
@@ -245,7 +246,7 @@ struct DryerView: View {
         .padding(.horizontal, 12)
         return Group {
             if selected {
-                Button { Task { await model.select(program) } } label: { label }.buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).disabled(!model.canChangeProgram)
+                Button { Task { await model.select(program) } } label: { label }.buttonStyle(.borderedProminent).openHomeProminent().buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).disabled(!model.canChangeProgram)
             } else {
                 Button { Task { await model.select(program) } } label: { label }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).disabled(!model.canChangeProgram)
             }
@@ -283,7 +284,7 @@ private struct DryerProgramSettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    HStack(spacing: 12) { Image(systemName: "slider.horizontal.3").font(.title2).foregroundStyle(Color.openHomeLiving); VStack(alignment: .leading, spacing: 2) { Text(program.name).font(.headline); Text("运行时长 \(duration) 分钟").font(.caption).foregroundStyle(.secondary) } }
+                    HStack(spacing: 12) { Image(systemName: "slider.horizontal.3").font(.title2).foregroundStyle(Color.openHomeAccent); VStack(alignment: .leading, spacing: 2) { Text(program.name).font(.headline); Text("运行时长 \(duration) 分钟").font(.caption).foregroundStyle(.secondary) } }
                     if let description = program.description { Text(description).font(.subheadline).foregroundStyle(.secondary) }
                 }
                 ForEach(program.parameters ?? []) { parameter in
@@ -296,6 +297,7 @@ private struct DryerProgramSettingsView: View {
                 }
                 if let message { Section { Text(message).foregroundStyle(.red) } }
             }
+            .openHomeFormBackground()
             .navigationTitle("参数设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -312,4 +314,3 @@ private struct DryerProgramSettingsView: View {
 }
 
 extension DryerSnapshot.State { var label: String { switch self { case .off: "已关机"; case .idle: "待机"; case .running: "烘干中"; case .paused: "已暂停"; case .scheduled: "已预约"; case .finished: "已完成"; case .fault: "设备故障" } } }
-private extension Color { static let openHomeLiving = Color(red: 0.286, green: 0.420, blue: 0.443) }

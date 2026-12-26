@@ -195,11 +195,60 @@ enum GateWidgetStore {
 // 2026-12-26: 门禁的反馈在小组件和app里应该尽量保持一致).
 
 extension Color {
-    static let openHomeBackground = Color(uiColor: .systemGroupedBackground)
-    static let openHomeSurface = Color(uiColor: .secondarySystemGroupedBackground)
-    static let openHomeAccent = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(red: 0.78, green: 0.74, blue: 0.68, alpha: 1) : UIColor(red: 0.435, green: 0.396, blue: 0.349, alpha: 1)
+    // Task 710 slice A (Ren 2026-12-27: 主题色应该是图标的黄色,
+    // 现在灰不拉几, app 和小组件都要): sampled from the app icon
+    // asset (Assets.xcassets/AppIcon.appiconset/OpenHome.png,
+    // 1024x1024): dominant fill #F6D064, glyph ink #242324.
+    // Brand yellow is the fill colour (buttons, medallions, widget
+    // base) always paired with ink text like the icon itself; the
+    // foreground accent is the same hue deepened to #8F6600 in
+    // light mode so small text/icons stay readable on the warm
+    // background (contrast 4.8:1 on #FFF6DE; pure #F6D064 is
+    // 1.4:1), and the pure brand yellow in dark mode (12.4:1 on
+    // #171410). Ink on brand yellow is 10.5:1.
+    static let openHomeBrandYellow = Color(red: 0.965, green: 0.816, blue: 0.392) // #F6D064
+    static let openHomeInk = Color(red: 0.141, green: 0.137, blue: 0.141) // #242324
+    static let openHomeBackground = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.090, green: 0.078, blue: 0.063, alpha: 1) // #171410
+            : UIColor(red: 1.000, green: 0.965, blue: 0.871, alpha: 1) // #FFF6DE
     })
+    static let openHomeSurface = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.149, green: 0.129, blue: 0.102, alpha: 1) // #26211A
+            : UIColor(red: 1.000, green: 0.992, blue: 0.965, alpha: 1) // #FFFDF6
+    })
+    static let openHomeAccent = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.965, green: 0.816, blue: 0.392, alpha: 1) // #F6D064
+            : UIColor(red: 0.561, green: 0.400, blue: 0.000, alpha: 1) // #8F6600
+    })
+    /// Filled-control colour: pure icon yellow in both modes.
+    static let openHomeAccentFill = openHomeBrandYellow
+    /// Text/icon colour on top of openHomeAccentFill (icon ink).
+    static let openHomeOnAccent = openHomeInk
+}
+
+extension View {
+    /// Task 710 slice A: every page (incl. login, loading and
+    /// empty states) sits on the same warm background instead of
+    /// the system grey / no background some pages had.
+    func openHomePageBackground() -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.openHomeBackground)
+    }
+    /// Form/List pages: hide the system grouped grey and use the
+    /// same page background as the ScrollView pages.
+    func openHomeFormBackground() -> some View {
+        scrollContentBackground(.hidden)
+            .background(Color.openHomeBackground)
+    }
+    /// Prominent buttons: icon-yellow fill with ink label, like
+    /// the app icon, instead of a grey-brown fill with white text.
+    func openHomeProminent() -> some View {
+        tint(Color.openHomeAccentFill)
+            .foregroundStyle(Color.openHomeOnAccent)
+    }
 }
 
 /// Unified app style tokens (task 703 slice C): every non-gate-card
@@ -221,17 +270,16 @@ enum OpenHomeStyle {
     static let brandTitleFont = Font.headline.weight(.semibold)
 }
 
-/// 04 OH brand mark: accent rounded square with OH monogram.
-/// Foreground is systemBackground so it stays readable when the
-/// accent flips light in dark mode. Shared with the widget (703 D).
+/// 04 OH brand mark: icon-yellow rounded square with ink OH
+/// monogram, matching the app icon. Shared with the widget (703 D).
 struct OpenHomeBrandMark: View {
     var size: CGFloat = 28
     var body: some View {
         Text("OH")
             .font(.system(size: size * 0.42, weight: .bold, design: .rounded))
-            .foregroundStyle(Color(uiColor: .systemBackground))
+            .foregroundStyle(Color.openHomeInk)
             .frame(width: size, height: size)
-            .background(Color.openHomeAccent,
+            .background(Color.openHomeBrandYellow,
                         in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
             .accessibilityHidden(true)
     }
@@ -265,6 +313,17 @@ enum GateCardState: Equatable {
         }
     }
 
+    /// Whole-card / medallion fill colour: pure icon yellow for
+    /// idle/opening (the foreground `color` is deepened for text
+    /// contrast), semantic green/red for success/failure.
+    var tintColor: Color {
+        switch self {
+        case .idle, .opening: .openHomeBrandYellow
+        case .success: .green
+        case .failure: .red
+        }
+    }
+
     /// Whole-card tint strength; opening is the strongest so a tap is
     /// unmistakable even before the request returns.
     var tintOpacity: Double {
@@ -279,7 +338,7 @@ enum GateCardState: Equatable {
     /// every active state — opening stays light, never dark
     /// (Ren 2026-12-26: 开门中保持浅底，medallion 深一档).
     var medallionOpacity: Double {
-        self == .idle ? 0.14 : 0.22
+        self == .idle ? 0.45 : 0.65
     }
 
     var symbol: String {

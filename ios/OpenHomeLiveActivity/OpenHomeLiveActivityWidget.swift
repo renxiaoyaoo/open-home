@@ -61,7 +61,7 @@ struct OpenHomeLiveActivityWidget: Widget {
         if state.progress != nil {
             ZStack {
                 ProgressView(value: min(max(state.progress ?? 0, 0), 1))
-                    .tint(.teal).scaleEffect(x: 1, y: 4).frame(height: 20).clipShape(Capsule())
+                    .tint(Color.openHomeAccent).scaleEffect(x: 1, y: 4).frame(height: 20).clipShape(Capsule())
                 percentage(state).font(.caption2.weight(.semibold)).monospacedDigit()
                     .frame(width: 48).minimumScaleFactor(0.75)
                     .foregroundStyle(.white).background(.black.opacity(0.75), in: Capsule())

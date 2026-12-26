@@ -250,6 +250,7 @@ struct GateView: View {
                 .background(Color.openHomeBackground)
             }
         }
+        .openHomePageBackground()
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 12) {
                 if let message = model.message { OpenHomeNotice(message: message, kind: model.noticeKind, prominent: model.prominentNotice) }
@@ -313,7 +314,7 @@ struct GateView: View {
                         HStack(spacing: 14) {
                             ZStack {
                                 Circle()
-                                    .fill(state.color.opacity(state.medallionOpacity))
+                                    .fill(state.tintColor.opacity(state.medallionOpacity))
                                     .frame(width: 54, height: 54)
                                 if state == .opening { ProgressView() }
                                 else {
@@ -347,7 +348,7 @@ struct GateView: View {
                                 .fill(Color.openHomeSurface)
                                 .overlay {
                                     RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
-                                        .fill(state.color.opacity(state.tintOpacity))
+                                        .fill(state.tintColor.opacity(state.tintOpacity))
                                 }
                                 .overlay {
                                     RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
@@ -381,7 +382,7 @@ struct GateView: View {
                                 .fill(Color.openHomeSurface)
                                 .overlay {
                                     RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
-                                        .fill(Color.openHomeAccent.opacity(shown == nil ? 0 : 0.20))
+                                        .fill(Color.openHomeBrandYellow.opacity(shown == nil ? 0 : 0.45))
                                 }
                         }
                         .contentShape(RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous))
@@ -434,6 +435,7 @@ private struct GateManagementView: View {
                     ForEach(allDoors) { resource in managementRow(resource) }
                 }
             }
+            .openHomeFormBackground()
             .environment(\.defaultMinListRowHeight, 52)
             .navigationTitle("全部门禁")
             .navigationBarTitleDisplayMode(.inline)
@@ -468,7 +470,7 @@ private struct GateManagementView: View {
                 }
             } label: {
                 Image(systemName: resource.selected ? "star.fill" : "star")
-                    .font(.title3).foregroundStyle(resource.selected ? Color.accentColor : .secondary)
+                    .font(.title3).foregroundStyle(resource.selected ? Color.openHomeAccent : .secondary)
                     .frame(width: 44, height: 44)
             }
             .buttonStyle(.borderless)
@@ -520,7 +522,7 @@ private struct GuestLinkResultView: View {
                     Label(copied ? "已复制" : "复制链接", systemImage: copied ? "checkmark" : "doc.on.doc")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
+                .buttonStyle(.borderedProminent).openHomeProminent().buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
                 .accessibilityIdentifier("guest-result-copy")
                 .accessibilityLabel(copied ? "已复制" : "复制链接")
             }
@@ -560,7 +562,7 @@ private struct GuestGrantEditor: View {
                             } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: selection[door.id] == nil ? "circle" : "checkmark.circle.fill")
-                                        .foregroundStyle(selection[door.id] == nil ? Color.secondary : Color.accentColor)
+                                        .foregroundStyle(selection[door.id] == nil ? Color.secondary : Color.openHomeAccent)
                                         .font(.title2)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(door.name).foregroundStyle(.primary)
@@ -605,10 +607,10 @@ private struct GuestGrantEditor: View {
                 Button { Task { await create() } } label: {
                     HStack { if busy { ProgressView() }; Text("生成链接") }.frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
+                .buttonStyle(.borderedProminent).openHomeProminent().buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
                 .disabled(selection.isEmpty || favorites.isEmpty || busy)
                 .accessibilityIdentifier("guest-create").accessibilityLabel("生成链接")
-                .padding(OpenHomeStyle.pagePadding).background(.bar)
+                .padding(OpenHomeStyle.pagePadding).background(Color.openHomeSurface)
             }
         }
         .navigationTitle(created == nil ? "新建临时门禁" : "临时门禁")
@@ -649,7 +651,7 @@ private struct GuestAccessManagementView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     Button { creating = true } label: { Label("新建临时门禁", systemImage: "plus").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
+                        .buttonStyle(.borderedProminent).openHomeProminent().buttonBorderShape(.roundedRectangle(radius: OpenHomeStyle.buttonCornerRadius)).controlSize(.large)
                         .disabled(busy)
                     if let message { OpenHomeNotice(message: message, kind: .error) }
                     if busy && grants.isEmpty { ProgressView().frame(maxWidth: .infinity) }

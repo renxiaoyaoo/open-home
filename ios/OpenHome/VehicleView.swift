@@ -135,6 +135,7 @@ struct VehicleView: View {
             else if model.isLoading || !model.hasFinishedInitialLoad { ProgressView("加载中…").frame(maxWidth: .infinity, maxHeight: .infinity) }
             else { OpenHomeUnavailable(title: "暂无车辆", systemImage: "car.side", description: model.message, actionTitle: "重试") { Task { await model.loadDetail() } } }
         }
+        .openHomePageBackground()
         .onChange(of: appModel.sessionRevision) { _, _ in model.applySessionChange() }
         .task(id: "\(scenePhase)-\(appModel.selectedModule == .auto)") {
             guard scenePhase == .active, appModel.selectedModule == .auto else { return }
@@ -262,7 +263,7 @@ struct VehicleView: View {
     private func measure(_ value: Double?, _ unit: String) -> String { "\(number(value)) \(unit)" }
     private func rate(_ value: Double?, _ unit: String) -> String { "\(energyNumber(value)) \(unit)" }
     private func breakdownChart(_ value: VehicleEnergyBreakdown) -> some View {
-        let parts = [("驱动", value.propulsionPercent, Color.brown), ("空调", value.climatePercent, .teal), ("电器", value.electricalPercent, .orange), ("其他", value.otherPercent, .gray)]
+        let parts = [("驱动", value.propulsionPercent, Color.openHomeAccent), ("空调", value.climatePercent, .openHomeBrandYellow), ("电器", value.electricalPercent, .orange), ("其他", value.otherPercent, .secondary)]
         return VStack(alignment: .leading, spacing: 8) { Text("能耗分布").font(.subheadline.bold()); GeometryReader { geometry in HStack(spacing: 2) { ForEach(parts, id: \.0) { _, percent, color in if let percent, percent > 0 { color.frame(width: max(3, geometry.size.width * percent / 100)) } } } }.frame(height: 10).clipShape(Capsule()); HStack { ForEach(parts, id: \.0) { label, percent, color in if let percent { Label("\(label) \(number(percent))%", systemImage: "circle.fill").foregroundStyle(color).font(.caption2) } } } }
     }
     private func trendChart(_ points: [VehicleEnergyTrendPoint]) -> some View {
