@@ -5,9 +5,9 @@ struct OpenGateOptionsProvider: DynamicOptionsProvider {
     func results() async throws -> IntentItemCollection<String> {
         let resources = try await OpenHomeIntentEnvironment.gateProvider().resources()
         GateWidgetStore.saveGates(resources)
+        // Favourites in app order, matching the widget (703 slice D).
         let items = resources
             .filter(\.selected)
-            .sorted { ($0.selected ? 0 : 1, $0.name) < ($1.selected ? 0 : 1, $1.name) }
             .map { gate in
                 IntentItem(
                     gate.id,

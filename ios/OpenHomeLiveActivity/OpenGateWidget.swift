@@ -3,45 +3,101 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
+/// Module a widget instance shows (task 703 slice D, Ren 2026-12-26
+/// v3 final): long-press edit selects the module only — gates are
+/// never picked per-door, they follow the app favourites order.
+/// One instance shows one module; the large family shows two groups,
+/// each with its own module selection.
+enum OpenHomeWidgetModule: String, AppEnum {
+    case gate, auto, living, lock
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "模块"
+    static var caseDisplayRepresentations: [OpenHomeWidgetModule: DisplayRepresentation] = [
+        .gate: "门禁",
+        .auto: "车辆",
+        .living: "家电",
+        .lock: "门锁",
+    ]
+
+    var title: String {
+        switch self {
+        case .gate: "门禁"
+        case .auto: "车辆"
+        case .living: "家电"
+        case .lock: "门锁"
+        }
+    }
+
+    /// Same symbols as the app tabs (AppModel.Module.symbol).
+    var symbol: String {
+        switch self {
+        case .gate: "door.left.hand.open"
+        case .auto: "car.side"
+        case .living: "washer"
+        case .lock: "lock.shield"
+        }
+    }
+
+    /// Deep link into the matching app tab (RootView open(url:)
+    /// handles gate/living/auto/lock).
+    var deepLink: URL {
+        URL(string: "openhome://module/\(rawValue)")!
+    }
+}
+
+struct OpenHomeWidgetConfigurationIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "OpenHome 模块"
+    static var description = IntentDescription("选择小组件显示的模块；大号小组件上下两组各选一个。门禁按 App 收藏顺序显示，不单独选门。")
+
+    @Parameter(title: "模块", default: .gate)
+    var module: OpenHomeWidgetModule
+
+    @Parameter(title: "大号下半组模块", default: .auto)
+    var secondModule: OpenHomeWidgetModule
+
+    init() {}
+}
+
 struct OpenGateWidgetEntry: TimelineEntry {
     let date: Date
     let gates: [GateWidgetGate]
     let outcome: GateWidgetOutcome?
+    let module: OpenHomeWidgetModule
+    let secondModule: OpenHomeWidgetModule
 }
 
-struct OpenGateWidgetProvider: TimelineProvider {
+struct OpenGateWidgetProvider: AppIntentTimelineProvider {
+    typealias Entry = OpenGateWidgetEntry
+    typealias Intent = OpenHomeWidgetConfigurationIntent
+
     func placeholder(in context: Context) -> OpenGateWidgetEntry {
         OpenGateWidgetEntry(
             date: Date(),
             gates: [GateWidgetGate(id: "placeholder", handle: "", name: "小区大门", communityName: nil)],
-            outcome: nil
+            outcome: nil,
+            module: .gate,
+            secondModule: .auto
         )
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (OpenGateWidgetEntry) -> Void) {
-        completion(entry())
+    func snapshot(for configuration: OpenHomeWidgetConfigurationIntent, in context: Context) async -> OpenGateWidgetEntry {
+        entry(for: configuration)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<OpenGateWidgetEntry>) -> Void) {
+    func timeline(for configuration: OpenHomeWidgetConfigurationIntent, in context: Context) async -> Timeline<OpenGateWidgetEntry> {
         // Task 431 Free path: if the shared cache is empty (widget added
         // before the app ever wrote it), fetch gates directly with the
         // shared connection + keychain token instead of showing the
-        // empty state until the app is opened.
-        if GateWidgetStore.loadGates().isEmpty {
-            Task {
-                if let provider = try? OpenHomeIntentEnvironment.gateProvider(),
-                   let resources = try? await provider.resources() {
-                    GateWidgetStore.saveGates(resources, reloadTimeline: false)
-                }
-                completion(timeline())
-            }
-            return
+        // empty state until the app is opened. An empty result can also
+        // legitimately mean "no favourites yet" (703 slice D: no
+        // fallback to unfavourited gates), so the empty state below is
+        // a real state, not an error.
+        if GateWidgetStore.loadGates().isEmpty,
+           let provider = try? OpenHomeIntentEnvironment.gateProvider(),
+           let resources = try? await provider.resources() {
+            GateWidgetStore.saveGates(resources, reloadTimeline: false)
         }
-        completion(timeline())
-    }
-
-    private func timeline() -> Timeline<OpenGateWidgetEntry> {
-        let current = entry()
+        let current = entry(for: configuration)
         // Self-heal (task 431): ask again in ~15 minutes instead of
         // .never, so a timeline generated while the shared cache was
         // still empty recovers on its own even if an app-side reload is
@@ -51,26 +107,39 @@ struct OpenGateWidgetProvider: TimelineProvider {
         if let outcome = current.outcome {
             let expiry = outcome.date.addingTimeInterval(30)
             if expiry > current.date {
-                let idle = OpenGateWidgetEntry(date: expiry, gates: current.gates, outcome: nil)
+                let idle = OpenGateWidgetEntry(
+                    date: expiry, gates: current.gates, outcome: nil,
+                    module: current.module, secondModule: current.secondModule
+                )
                 return Timeline(entries: [current, idle], policy: .after(max(refresh, expiry)))
             }
         }
         return Timeline(entries: [current], policy: .after(refresh))
     }
 
-    private func entry() -> OpenGateWidgetEntry {
-        OpenGateWidgetEntry(date: Date(), gates: GateWidgetStore.loadGates(), outcome: GateWidgetStore.loadOutcome())
+    private func entry(for configuration: OpenHomeWidgetConfigurationIntent) -> OpenGateWidgetEntry {
+        OpenGateWidgetEntry(
+            date: Date(),
+            gates: GateWidgetStore.loadGates(),
+            outcome: GateWidgetStore.loadOutcome(),
+            module: configuration.module,
+            secondModule: configuration.secondModule
+        )
     }
 }
 
 struct OpenGateWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: GateWidgetStore.widgetKind, provider: OpenGateWidgetProvider()) { entry in
+        AppIntentConfiguration(
+            kind: GateWidgetStore.widgetKind,
+            intent: OpenHomeWidgetConfigurationIntent.self,
+            provider: OpenGateWidgetProvider()
+        ) { entry in
             OpenGateWidgetView(entry: entry)
         }
-        .configurationDisplayName("门禁")
-        .description("点按门禁卡片直接打开；点顶部标题进入 App。")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+        .configurationDisplayName("OpenHome")
+        .description("长按编辑选择模块：门禁按收藏顺序点按直接打开，车辆/家电/门锁点按进入对应页。")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular])
     }
 }
 
@@ -91,20 +160,23 @@ private struct OpenGateWidgetView: View {
     var body: some View {
         Group {
             switch family {
+            case .systemLarge:
+                large
             case .systemMedium:
-                medium
+                section(module: entry.module, gateLimit: 3, compactHeader: false)
             case .accessoryCircular:
                 accessoryCircular
             case .accessoryRectangular:
                 accessoryRectangular
             default:
-                small
+                section(module: entry.module, gateLimit: 1, compactHeader: true)
             }
         }
         .containerBackground(for: .widget) {
             if family == .accessoryCircular || family == .accessoryRectangular {
                 Color.clear
             } else {
+                // A light base (v3 final); dark mode keeps the warm dark.
                 LinearGradient(
                     colors: colorScheme == .dark
                         ? [Color(red: 0.16, green: 0.15, blue: 0.13), Color(red: 0.10, green: 0.10, blue: 0.09)]
@@ -114,39 +186,148 @@ private struct OpenGateWidgetView: View {
                 )
             }
         }
-        .widgetURL(URL(string: "openhome://module/gate"))
+        .widgetURL(entry.module.deepLink)
     }
 
-    /// Reserved strip that opens the app instead of a gate (task 482,
-    /// Ren: 应该留有区域可以点击进入app). It sits outside every
-    /// OpenGateIntent button, so taps here never trigger a door.
-    private var enterAppHeader: some View {
-        Link(destination: URL(string: "openhome://module/gate")!) {
-            HStack(spacing: 5) {
-                Image(systemName: "house.fill")
-                    .font(.footnote.weight(.semibold))
-                Text("门禁")
-                    .font(.subheadline.weight(.bold))
+    // Large: two groups stacked, each group its own module + header,
+    // so e.g. gates on top and the vehicle below (703 slice D).
+    private var large: some View {
+        VStack(spacing: 10) {
+            section(module: entry.module, gateLimit: 3, compactHeader: false)
+            section(module: entry.secondModule, gateLimit: 3, compactHeader: false)
+        }
+    }
+
+    /// One module group: brand header strip + module body.
+    private func section(module: OpenHomeWidgetModule, gateLimit: Int, compactHeader: Bool) -> some View {
+        VStack(spacing: 6) {
+            header(module: module, compact: compactHeader)
+            moduleBody(module: module, gateLimit: gateLimit)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Top strip (v3 final): no background, whole strip tappable into
+    /// the module tab; left OH mark + OpenHome (small: mark only, and
+    /// nothing after OpenHome), right just the module name + chevron
+    /// with no button background.
+    private func header(module: OpenHomeWidgetModule, compact: Bool) -> some View {
+        Link(destination: module.deepLink) {
+            HStack(spacing: 6) {
+                OpenHomeBrandMark(size: 20)
+                if !compact {
+                    Text("OpenHome")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
+                Text("\(module.title) ›")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.openHomeAccent)
             }
-            .foregroundStyle(Color.openHomeAccent)
-            .frame(maxWidth: .infinity, minHeight: 26)
+            .frame(maxWidth: .infinity, minHeight: 24)
             .contentShape(Rectangle())
         }
-        .accessibilityLabel("进入 OpenHome 门禁页")
+        .accessibilityLabel("进入 OpenHome \(module.title)页")
     }
 
-    // One gate = one full card: big lock icon, gate name,
-    // community name. The whole card is the press target/feedback
-    // area; no action text (Ren design feedback, task 431 slice 6).
+    @ViewBuilder
+    private func moduleBody(module: OpenHomeWidgetModule, gateLimit: Int) -> some View {
+        if module == .gate {
+            if entry.gates.isEmpty {
+                emptyGateState
+            } else {
+                // Favourites order as saved by the app: small shows the
+                // 1st favourite, medium/large the first 3; fewer
+                // favourites simply show fewer cards (703 slice D).
+                HStack(spacing: 8) {
+                    ForEach(entry.gates.prefix(gateLimit)) { gate in
+                        Button(intent: OpenGateIntent(gateID: gate.id)) {
+                            gateCard(gate, iconSize: gateLimit == 1 ? 30 : 24,
+                                     nameFont: gateLimit == 1 ? .title3.weight(.bold) : .headline.weight(.bold))
+                        }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityLabel("打开\(gate.name)")
+                        .accessibilityValue(accessibilityStatus(for: gate))
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else {
+            moduleTile(module: module)
+        }
+    }
+
+    /// Non-gate module body: one big tile into that module's page.
+    /// The vehicle tile reserves the lower area for future controls —
+    /// layout only, no fake buttons and no control commands (vehicle
+    /// control writes need Ren's separate approval, task 310/703).
+    private func moduleTile(module: OpenHomeWidgetModule) -> some View {
+        Link(destination: module.deepLink) {
+            VStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .fill(Color.openHomeAccent.opacity(0.14))
+                        .frame(width: 52, height: 52)
+                    Image(systemName: module.symbol)
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(Color.openHomeAccent)
+                }
+                Text(module.title)
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(.primary)
+                Text("点按进入\(module.title)页")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                if module == .auto {
+                    // Reserved control row: intentionally empty of any
+                    // button until vehicle controls are approved.
+                    Text("车辆控制即将推出")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 28)
+                }
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
+                    .fill(Color.openHomeSurface.opacity(0.92))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.45), lineWidth: 1)
+                    }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous))
+        }
+        .accessibilityLabel("进入 OpenHome \(module.title)页")
+    }
+
+    // One gate = one full card: light medallion with the lock icon
+    // (same token as the app gate card), gate name, community name.
+    // The whole card is the press target/feedback area; no action
+    // text (Ren design feedback, task 431 slice 6). Opening keeps the
+    // light base with the medallion one shade deeper and a spinner
+    // (Ren 2026-12-26: 开门中保持浅底）; success light green with
+    // lock.open.fill, failure red (703 slice D v3 final).
     private func gateCard(_ gate: GateWidgetGate, iconSize: CGFloat, nameFont: Font) -> some View {
         let state = state(for: gate)
         return VStack(spacing: 5) {
-            Image(systemName: state.symbol)
-                .font(.system(size: iconSize, weight: .semibold))
-                .foregroundStyle(state.color)
+            ZStack {
+                Circle()
+                    .fill(state.color.opacity(state.medallionOpacity))
+                    .frame(width: iconSize + 22, height: iconSize + 22)
+                if state == .opening {
+                    ProgressView()
+                        .tint(Color.openHomeAccent)
+                } else {
+                    Image(systemName: state.symbol)
+                        .font(.system(size: iconSize * 0.72, weight: .semibold))
+                        .foregroundStyle(state.color)
+                }
+            }
             Text(gate.name)
                 .font(nameFont)
                 .foregroundStyle(.primary)
@@ -184,46 +365,8 @@ private struct OpenGateWidgetView: View {
         .contentShape(RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous))
     }
 
-    @ViewBuilder private var small: some View {
-        VStack(spacing: 6) {
-            enterAppHeader
-            if let gate = entry.gates.first {
-                Button(intent: OpenGateIntent(gateID: gate.id)) {
-                    gateCard(gate, iconSize: 32, nameFont: .title3.weight(.bold))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("打开\(gate.name)")
-                .accessibilityValue(accessibilityStatus(for: gate))
-            } else {
-                emptyState
-            }
-        }
-    }
-
-    // Medium: header strip into the app, gates share the remaining
-    // width equally as cards, side by side.
-    @ViewBuilder private var medium: some View {
-        VStack(spacing: 6) {
-            enterAppHeader
-            if entry.gates.isEmpty {
-                emptyState
-            } else {
-                HStack(spacing: 8) {
-                    ForEach(entry.gates.prefix(4)) { gate in
-                        Button(intent: OpenGateIntent(gateID: gate.id)) {
-                            gateCard(gate, iconSize: 26, nameFont: .headline.weight(.bold))
-                        }
-                        .buttonStyle(.plain)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .accessibilityLabel("打开\(gate.name)")
-                        .accessibilityValue(accessibilityStatus(for: gate))
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-    }
-
+    // Lock-screen accessory stays a single-door direct open (the
+    // first favourite), whatever module the home-screen widget shows.
     @ViewBuilder private var accessoryCircular: some View {
         if let gate = entry.gates.first {
             Button(intent: OpenGateIntent(gateID: gate.id)) {
@@ -239,7 +382,7 @@ private struct OpenGateWidgetView: View {
         } else {
             Image(systemName: "lock.fill")
                 .font(.title2.weight(.semibold))
-                .accessibilityLabel("打开 OpenHome 门禁页，连接后门会自动显示")
+                .accessibilityLabel("打开 OpenHome 门禁页，收藏门禁后会自动显示")
         }
     }
 
@@ -278,31 +421,37 @@ private struct OpenGateWidgetView: View {
         } else {
             HStack(spacing: 8) {
                 Image(systemName: "lock.fill")
-                Text("打开 OpenHome 门禁页，门会自动显示")
+                Text("打开 OpenHome 门禁页，收藏门禁后会自动显示")
                     .font(.caption.weight(.semibold))
                     .lineLimit(2)
             }
-            .accessibilityLabel("打开 OpenHome 门禁页，连接后门会自动显示")
+            .accessibilityLabel("打开 OpenHome 门禁页，收藏门禁后会自动显示")
         }
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 6) {
-            Image(systemName: "lock.fill")
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Color.openHomeAccent)
-            Text("打开 OpenHome")
-                .font(.headline.weight(.bold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Text("点按打开门禁页，连接后门会自动显示在这里；点星标可设常用")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+    /// No favourites: guide to favourite in the app, never fall back
+    /// to unfavourited gates (Ren 2026-12-26 v3 final).
+    private var emptyGateState: some View {
+        Link(destination: OpenHomeWidgetModule.gate.deepLink) {
+            VStack(spacing: 6) {
+                Image(systemName: "star")
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(Color.openHomeAccent)
+                Text("暂无收藏门禁")
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text("在 App 门禁页点星标收藏，收藏的门会按顺序显示在这里")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityLabel("打开 OpenHome 门禁页，连接后门会自动显示")
+        .accessibilityLabel("暂无收藏门禁，点按打开 OpenHome 门禁页收藏")
     }
 
     private func recentOutcome(for gate: GateWidgetGate) -> GateWidgetOutcome? {

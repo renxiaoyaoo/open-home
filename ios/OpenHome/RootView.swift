@@ -151,7 +151,7 @@ struct RootView: View {
 
     @MainActor private func open(_ url: URL) async {
         if url.scheme == "openhome", url.host == "module" {
-            let module: AppModel.Module? = switch url.path { case "/gate": .gate; case "/living": .living; case "/auto": .auto; default: nil }
+            let module: AppModel.Module? = switch url.path { case "/gate": .gate; case "/living": .living; case "/auto": .auto; case "/lock": .lock; default: nil }
             guard let module, model.enabledModules.contains(module) else { activationError = "此模块未启用"; return }
             model.selectedModule = module
             return

@@ -313,7 +313,7 @@ struct GateView: View {
                         HStack(spacing: 14) {
                             ZStack {
                                 Circle()
-                                    .fill(state.color.opacity(state == .idle ? 0.14 : 0.22))
+                                    .fill(state.color.opacity(state.medallionOpacity))
                                     .frame(width: 54, height: 54)
                                 if state == .opening { ProgressView() }
                                 else {

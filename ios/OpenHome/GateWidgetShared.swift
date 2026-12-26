@@ -54,13 +54,13 @@ enum GateWidgetStore {
     }
 
     static func saveGates(_ resources: [GateResource], reloadTimeline: Bool = true) {
-        // Favourites first; when none are selected fall back to every gate
-        // so the widget still shows doors instead of a dead empty state
-        // (task 431: Ren added the widget and saw no doors at all).
-        let favourites = resources.filter(\.selected)
-        let visible = (favourites.isEmpty ? resources : favourites)
-            .sorted { $0.name < $1.name }
-        let gates = visible
+        // Favourites only, in the app's own order (703 slice D, Ren
+        // 2026-12-26 v3 final): the widget shows the 1st favourite
+        // (small) / first 3 (medium, large) exactly as ordered in
+        // the app, and with no favourites it shows the empty state
+        // guiding to favourite — never a fallback to unfavourited
+        // gates (supersedes the task 431 fallback).
+        let gates = resources.filter(\.selected)
             .map { GateWidgetGate(id: $0.id, handle: $0.handle, name: $0.name, communityName: $0.communityName) }
         // Always store, even when unchanged (task 538): in Free
         // builds loadGates() here can hit the app-only defaults
@@ -195,8 +195,8 @@ enum GateWidgetStore {
 // 2026-12-26: 门禁的反馈在小组件和app里应该尽量保持一致).
 
 extension Color {
-    static let openHomeBackground = Color.openHomeBackground
-    static let openHomeSurface = Color.openHomeSurface
+    static let openHomeBackground = Color(uiColor: .systemGroupedBackground)
+    static let openHomeSurface = Color(uiColor: .secondarySystemGroupedBackground)
     static let openHomeAccent = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(red: 0.78, green: 0.74, blue: 0.68, alpha: 1) : UIColor(red: 0.435, green: 0.396, blue: 0.349, alpha: 1)
     })
@@ -273,6 +273,13 @@ enum GateCardState: Equatable {
         case .opening: 0.28
         case .success, .failure: 0.20
         }
+    }
+
+    /// Lock medallion fill: light base at idle, one shade deeper in
+    /// every active state — opening stays light, never dark
+    /// (Ren 2026-12-26: 开门中保持浅底，medallion 深一档).
+    var medallionOpacity: Double {
+        self == .idle ? 0.14 : 0.22
     }
 
     var symbol: String {
