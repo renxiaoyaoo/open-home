@@ -9,7 +9,10 @@ final class GateViewModel {
     var isLoading = false
     var hasFinishedInitialLoad = false
     var busyID: String?
+    var openingID: String?
+    var passwordBusyID: String?
     var openedAt: [String: Date] = [:]
+    var failedAt: [String: Date] = [:]
     var message: String?
     var passwords: [String: GatePassword] = [:]
     var needsRelogin = false
@@ -94,7 +97,9 @@ final class GateViewModel {
             return
         }
         OpenHomeUnlockFeedback.began()
-        busyID = resource.id; defer { busyID = nil }
+        failedAt.removeValue(forKey: resource.id)
+        openingID = resource.id
+        busyID = resource.id; defer { busyID = nil; openingID = nil }
         let revision = ModuleSessionState.revision
         message = nil
         do {
@@ -105,6 +110,7 @@ final class GateViewModel {
                 throw APIError.server(status: 400, message: needsRelogin ? "门禁账号登录已过期，请到连接管理重新登录" : result.message)
             }
             OpenHomeUnlockFeedback.succeeded()
+            failedAt.removeValue(forKey: resource.id)
             openedAt[resource.id] = Date()
             GateWidgetStore.saveOutcome(gateID: resource.id, status: .success)
             // No 已开门 notice bar (task 538, Ren): the green
@@ -112,6 +118,7 @@ final class GateViewModel {
         } catch {
             guard revision == ModuleSessionState.revision else { return }
             OpenHomeUnlockFeedback.failed()
+            failedAt[resource.id] = Date()
             GateWidgetStore.saveOutcome(gateID: resource.id, status: .failure)
             notify(error.localizedDescription, kind: .error, prominent: true)
         }
@@ -124,9 +131,16 @@ final class GateViewModel {
         return date.timeIntervalSince(opened) < 30
     }
 
+    /// Red failure state on the card for 30 seconds (task 703 slice
+    /// B), mirroring the widget outcome window.
+    func isFailed(_ resource: GateResource, at date: Date = Date()) -> Bool {
+        guard let failed = failedAt[resource.id] else { return false }
+        return date.timeIntervalSince(failed) < 30
+    }
+
     func showPassword(_ resource: GateResource) async {
-        guard busyID == nil else { return }
-        busyID = resource.id; defer { busyID = nil }
+        guard busyID == nil, passwordBusyID == nil else { return }
+        passwordBusyID = resource.id; defer { passwordBusyID = nil }
         let revision = ModuleSessionState.revision
         guard !ModuleSessionState.isBlocked(.gate) else { return }
         do {
@@ -183,16 +197,21 @@ final class GateViewModel {
     }
 }
 
-/// Whole-card press feedback (task 482): pressing a gate card
-/// visibly shrinks/brightens the full card, not just its icon.
+/// Whole-card press feedback (tasks 482/703): pressing a gate card
+/// floods it with the accent color and a thick accent ring while it
+/// shrinks, so the tap is unmistakable the instant a finger lands.
 private struct GateCardPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .overlay {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(Color.white.opacity(configuration.isPressed ? 0.22 : 0))
+                RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
+                    .fill(Color.openHomeAccent.opacity(configuration.isPressed ? 0.35 : 0))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
+                            .strokeBorder(Color.openHomeAccent.opacity(configuration.isPressed ? 0.9 : 0), lineWidth: 3)
+                    }
             }
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
@@ -289,17 +308,19 @@ struct GateView: View {
             HStack(spacing: 10) {
                 Button { Task { await model.open(resource) } } label: {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        let opened = model.isOpened(resource, at: context.date)
+                        let state: GateCardState = model.openingID == resource.id ? .opening
+                            : model.isOpened(resource, at: context.date) ? .success
+                            : model.isFailed(resource, at: context.date) ? .failure : .idle
                         HStack(spacing: 14) {
                             ZStack {
                                 Circle()
-                                    .fill(opened ? Color.green.opacity(0.16) : Color.openHomeAccent.opacity(0.14))
+                                    .fill(state.color.opacity(state == .idle ? 0.14 : 0.22))
                                     .frame(width: 54, height: 54)
-                                if model.busyID == resource.id { ProgressView() }
+                                if state == .opening { ProgressView() }
                                 else {
-                                    Image(systemName: opened ? "lock.open.fill" : "lock.fill")
+                                    Image(systemName: state.symbol)
                                         .font(.title2.weight(.semibold))
-                                        .foregroundStyle(opened ? Color.green : Color.openHomeAccent)
+                                        .foregroundStyle(state.color)
                                 }
                             }
                             VStack(alignment: .leading, spacing: 3) {
@@ -308,39 +329,66 @@ struct GateView: View {
                                     .foregroundStyle(.primary)
                                     .multilineTextAlignment(.leading)
                                     .lineLimit(2)
-                                Text(communityName(resource))
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                Text(state.statusText ?? communityName(resource))
+                                    .font(.subheadline.weight(state == .idle ? .regular : .semibold))
+                                    .foregroundStyle(state == .idle ? Color.secondary : state.color)
                                     .lineLimit(1)
                                     .truncationMode(.tail)
                             }
                             Spacer(minLength: 8)
-                            Image(systemName: opened ? "checkmark.circle.fill" : "chevron.right")
-                                .font(opened ? .title3 : .body.weight(.semibold))
-                                .foregroundStyle(opened ? Color.green : Color.secondary.opacity(0.6))
+                            Image(systemName: state == .success ? "checkmark.circle.fill" : state == .failure ? "xmark.circle.fill" : state == .opening ? "ellipsis.circle.fill" : "chevron.right")
+                                .font(state == .idle ? .body.weight(.semibold) : .title3)
+                                .foregroundStyle(state == .idle ? Color.secondary.opacity(0.6) : state.color)
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 14)
                         .frame(maxWidth: .infinity, minHeight: 82)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .background {
+                            RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
+                                .fill(Color.openHomeSurface)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
+                                        .fill(state.color.opacity(state.tintOpacity))
+                                }
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
+                                        .strokeBorder(state.color.opacity(state == .idle ? 0 : 0.85), lineWidth: 2)
+                                }
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous))
                     }
                 }
                 .buttonStyle(GateCardPressStyle())
-                .disabled(model.busyID != nil)
+                .disabled(model.busyID != nil && model.busyID != resource.id)
                 .accessibilityLabel("打开\(resource.name)")
                 if resource.passwordSupported || shown != nil {
                     Button {
                         if let shown { model.copy(shown) }
                         else { Task { await model.showPassword(resource) } }
                     } label: {
-                        Image(systemName: shown == nil ? "key" : "doc.on.doc")
-                            .font(.title3)
-                            .frame(width: 72, height: 82)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        ZStack {
+                            if model.passwordBusyID == resource.id { ProgressView() }
+                            else {
+                                Image(systemName: shown == nil ? "key" : "doc.on.doc")
+                                    .font(.title3)
+                                    .foregroundStyle(shown == nil ? Color.primary : Color.openHomeAccent)
+                            }
+                        }
+                        // Square (task 703 slice B): width == height ==
+                        // the gate card's 82pt height.
+                        .frame(width: 82, height: 82)
+                        .background {
+                            RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
+                                .fill(Color.openHomeSurface)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
+                                        .fill(Color.openHomeAccent.opacity(shown == nil ? 0 : 0.20))
+                                }
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous))
                     }
                     .buttonStyle(GateCardPressStyle())
+                    .disabled(model.busyID != nil || (model.passwordBusyID != nil && model.passwordBusyID != resource.id))
                     .accessibilityLabel(shown == nil ? "查看密码" : "复制密码")
                 }
             }

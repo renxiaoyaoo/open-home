@@ -619,39 +619,6 @@ struct OpenHomeNotice: View {
     }
 }
 
-@MainActor
-enum OpenHomeUnlockFeedback {
-    private static var player: AVAudioPlayer?
-    private static var completion: Task<Void, Never>?
-    static func began() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-    static func succeeded() {
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        completion?.cancel()
-        player?.stop()
-        do {
-            guard let url = Bundle.main.url(forResource: "unlock-click", withExtension: "wav") else { return }
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .default, options: .mixWithOthers)
-            try session.setActive(true)
-            let sound = try AVAudioPlayer(contentsOf: url)
-            player = sound
-            guard sound.play() else { releaseAudio(); return }
-            completion = Task {
-                do { try await Task.sleep(for: .seconds(sound.duration + 0.1)) } catch { return }
-                releaseAudio()
-            }
-        } catch {
-            releaseAudio()
-            print("OpenHome: unlock audio unavailable")
-        }
-    }
-    private static func releaseAudio() {
-        player = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    }
-    static func failed() { UINotificationFeedbackGenerator().notificationOccurred(.error) }
-}
-
 struct OpenHomeUnavailable: View {
     let title: String
     let systemImage: String
@@ -740,13 +707,6 @@ func openHomeTimeText(_ date: Date) -> String {
     return formatter.string(from: date)
 }
 
-extension Color {
-    static let openHomeBackground = Color(uiColor: .systemGroupedBackground)
-    static let openHomeSurface = Color(uiColor: .secondarySystemGroupedBackground)
-    static let openHomeAccent = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(red: 0.78, green: 0.74, blue: 0.68, alpha: 1) : UIColor(red: 0.435, green: 0.396, blue: 0.349, alpha: 1)
-    })
-}
 
 
 /// App 内自测（12190456）：只读检查连接/模块/中心校验耗时，

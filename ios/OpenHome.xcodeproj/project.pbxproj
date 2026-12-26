@@ -49,6 +49,7 @@
 		A00200000000000000000010 /* ProviderArchitecture.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00100000000000000000004 /* ProviderArchitecture.swift */; };
 		A00200000000000000000011 /* OpenGateIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00100000000000000000018 /* OpenGateIntents.swift */; };
 		A00200000000000000000012 /* GateWidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00100000000000000000021 /* GateWidgetShared.swift */; };
+		A00200000000000000000013 /* unlock-click.wav in Resources */ = {isa = PBXBuildFile; fileRef = A80000000000000000000002 /* unlock-click.wav */; };
 		A00300000000000000000001 /* OpenHomeLiveActivity.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = C00200000000000000000001 /* OpenHomeLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -112,7 +113,7 @@
 
 /* Begin PBXNativeTarget section */
 		E00100000000000000000001 /* OpenHome */ = {isa = PBXNativeTarget; buildConfigurationList = F00500000000000000000001; buildPhases = (A80000000000000000000003, D00400000000000000000001, D00300000000000000000001, D00200000000000000000001, ); buildRules = (); dependencies = (D00500000000000000000001, ); name = OpenHome; productName = OpenHome; productReference = C00100000000000000000001; productType = "com.apple.product-type.application"; };
-		E00200000000000000000001 /* OpenHomeLiveActivity */ = {isa = PBXNativeTarget; buildConfigurationList = F00500000000000000000002; buildPhases = (D00400000000000000000002, D00300000000000000000002, ); buildRules = (); dependencies = (); name = OpenHomeLiveActivity; productName = OpenHomeLiveActivity; productReference = C00200000000000000000001; productType = "com.apple.product-type.app-extension"; };
+		E00200000000000000000001 /* OpenHomeLiveActivity */ = {isa = PBXNativeTarget; buildConfigurationList = F00500000000000000000002; buildPhases = (D00400000000000000000003, D00400000000000000000002, D00300000000000000000002, ); buildRules = (); dependencies = (); name = OpenHomeLiveActivity; productName = OpenHomeLiveActivity; productReference = C00200000000000000000001; productType = "com.apple.product-type.app-extension"; };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -121,6 +122,7 @@
 
 /* Begin PBXResourcesBuildPhase section */
         A80000000000000000000003 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A80000000000000000000001, A00100000000000000000019, ); runOnlyForDeploymentPostprocessing = 0; };
+		D00400000000000000000003 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A00200000000000000000013 /* unlock-click.wav in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */

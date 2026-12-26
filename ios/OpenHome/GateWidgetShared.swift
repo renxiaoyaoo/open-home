@@ -1,4 +1,7 @@
+import AVFoundation
 import Foundation
+import SwiftUI
+import UIKit
 import WidgetKit
 
 /// Data shared between the app and the widget extension through the App
@@ -13,7 +16,7 @@ struct GateWidgetGate: Codable, Identifiable, Equatable, Sendable {
 }
 
 struct GateWidgetOutcome: Codable, Equatable, Sendable {
-    enum Status: String, Codable, Sendable { case success, failure }
+    enum Status: String, Codable, Sendable { case opening, success, failure }
     let gateID: String
     let status: Status
     let date: Date
@@ -137,6 +140,12 @@ enum GateWidgetStore {
         if let data = try? JSONEncoder().encode(attempt) {
             store(data, forKey: attemptPrefix + gateID)
         }
+        // Strong tap feedback (task 703 slice B): publish the opening
+        // state immediately so the widget card recolors with 开门中…
+        // while the request is in flight, instead of only changing
+        // after success/failure. App taps publish it too, so both
+        // surfaces always show the same state.
+        saveOutcome(gateID: gateID, status: .opening)
         return true
     }
 
@@ -176,4 +185,97 @@ enum GateWidgetStore {
         defaults.removeObject(forKey: outcomeKey)
         WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
     }
+}
+
+// MARK: - Shared gate tokens, card state and unlock feedback (task 703 slice B)
+//
+// One definition compiled into both the app and the widget extension,
+// so the app gate card and the widget gate card cannot drift apart in
+// accent/state colors, corner radius, haptics or sound (Ren
+// 2026-12-26: 门禁的反馈在小组件和app里应该尽量保持一致).
+
+extension Color {
+    static let openHomeBackground = Color(uiColor: .systemGroupedBackground)
+    static let openHomeSurface = Color(uiColor: .secondarySystemGroupedBackground)
+    static let openHomeAccent = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red: 0.78, green: 0.74, blue: 0.68, alpha: 1) : UIColor(red: 0.435, green: 0.396, blue: 0.349, alpha: 1)
+    })
+}
+
+/// Visual state of one gate card, identical in app and widget:
+/// idle -> opening （开门中…) -> success （已开门） / failure （未成功）.
+enum GateCardState: Equatable {
+    case idle, opening, success, failure
+
+    static let cornerRadius: CGFloat = 20
+
+    var color: Color {
+        switch self {
+        case .idle, .opening: .openHomeAccent
+        case .success: .green
+        case .failure: .red
+        }
+    }
+
+    /// Whole-card tint strength; opening is the strongest so a tap is
+    /// unmistakable even before the request returns.
+    var tintOpacity: Double {
+        switch self {
+        case .idle: 0
+        case .opening: 0.28
+        case .success, .failure: 0.20
+        }
+    }
+
+    var symbol: String {
+        self == .success ? "lock.open.fill" : "lock.fill"
+    }
+
+    var statusText: String? {
+        switch self {
+        case .idle: nil
+        case .opening: "开门中…"
+        case .success: "已开门"
+        case .failure: "未成功，点按重试"
+        }
+    }
+}
+
+/// Haptic + sound feedback for opening a gate, shared by the app and
+/// the widget intent: light impact when the open starts, success
+/// notification + unlock-click.wav only after a confirmed open,
+/// error notification on failure. In the widget extension the system
+/// may suppress haptics/audio; the card state above is the visual
+/// fallback and Ren verifies sound/vibration on device (task 703).
+@MainActor
+enum OpenHomeUnlockFeedback {
+    private static var player: AVAudioPlayer?
+    private static var completion: Task<Void, Never>?
+    static func began() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+    static func succeeded() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        completion?.cancel()
+        player?.stop()
+        do {
+            guard let url = Bundle.main.url(forResource: "unlock-click", withExtension: "wav") else { return }
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: .mixWithOthers)
+            try session.setActive(true)
+            let sound = try AVAudioPlayer(contentsOf: url)
+            player = sound
+            guard sound.play() else { releaseAudio(); return }
+            completion = Task {
+                do { try await Task.sleep(for: .seconds(sound.duration + 0.1)) } catch { return }
+                releaseAudio()
+            }
+        } catch {
+            releaseAudio()
+            print("OpenHome: unlock audio unavailable")
+        }
+    }
+    private static func releaseAudio() {
+        player = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+    static func failed() { UINotificationFeedbackGenerator().notificationOccurred(.error) }
 }

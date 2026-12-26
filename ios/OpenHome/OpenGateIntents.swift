@@ -41,9 +41,14 @@ struct OpenGateIntent: AppIntent {
             let name = GateWidgetStore.gate(id: gateID)?.name ?? "门禁"
             return .result(dialog: "已在打开\(name)，请勿重复点按")
         }
-        let provider = try OpenHomeIntentEnvironment.gateProvider()
+        // Same feedback as the app (task 703 slice B): beginOpen has
+        // already published the opening card state; haptics/sound go
+        // through the shared implementation. The system may suppress
+        // them in the extension — Ren verifies on device.
+        await OpenHomeUnlockFeedback.began()
         let idempotencyKey = GateWidgetStore.idempotencyKey(for: gateID)
         do {
+            let provider = try OpenHomeIntentEnvironment.gateProvider()
             // Fast path: one request using the handle cached in the App
             // Group by the app. Fall back to a fresh list only when the
             // cached handle is gone server-side (404).
@@ -51,6 +56,7 @@ struct OpenGateIntent: AppIntent {
                 do {
                     let result = try await provider.open(resourceHandle: cached.handle, idempotencyKey: idempotencyKey)
                     guard result.ok else { throw OpenHomeIntentError.openFailed(result.message) }
+                    await OpenHomeUnlockFeedback.succeeded()
                     GateWidgetStore.saveOutcome(gateID: gateID, status: .success)
                     return .result(dialog: "已开门：\(cached.name)")
                 } catch let error as APIError {
@@ -62,9 +68,11 @@ struct OpenGateIntent: AppIntent {
             guard let gate = resources.first(where: { $0.id == gateID }) else { throw OpenHomeIntentError.gateUnavailable }
             let result = try await provider.open(resourceHandle: gate.handle, idempotencyKey: idempotencyKey)
             guard result.ok else { throw OpenHomeIntentError.openFailed(result.message) }
+            await OpenHomeUnlockFeedback.succeeded()
             GateWidgetStore.saveOutcome(gateID: gateID, status: .success)
             return .result(dialog: "已开门：\(gate.name)")
         } catch {
+            await OpenHomeUnlockFeedback.failed()
             GateWidgetStore.saveOutcome(gateID: gateID, status: .failure)
             throw error
         }

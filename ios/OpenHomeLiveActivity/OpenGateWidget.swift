@@ -86,14 +86,8 @@ private struct OpenGateWidgetView: View {
     @Environment(\.colorScheme) private var colorScheme
     let entry: OpenGateWidgetEntry
 
-    // Same warm taupe accent as the app (RootView tokens), now over a
-    // soft tinted backdrop so the glass cards have something to refract.
-    private var accent: Color {
-        colorScheme == .dark
-            ? Color(red: 0.78, green: 0.74, blue: 0.68)
-            : Color(red: 0.435, green: 0.396, blue: 0.349)
-    }
-
+    // Accent/state colors come from the shared GateCardState tokens
+    // (GateWidgetShared.swift) so widget and app cards match exactly.
     var body: some View {
         Group {
             switch family {
@@ -137,7 +131,7 @@ private struct OpenGateWidgetView: View {
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.bold))
             }
-            .foregroundStyle(accent)
+            .foregroundStyle(Color.openHomeAccent)
             .frame(maxWidth: .infinity, minHeight: 26)
             .contentShape(Rectangle())
         }
@@ -148,17 +142,23 @@ private struct OpenGateWidgetView: View {
     // community name. The whole card is the press target/feedback
     // area; no action text (Ren design feedback, task 431 slice 6).
     private func gateCard(_ gate: GateWidgetGate, iconSize: CGFloat, nameFont: Font) -> some View {
-        VStack(spacing: 5) {
-            Image(systemName: symbol(for: gate))
+        let state = state(for: gate)
+        return VStack(spacing: 5) {
+            Image(systemName: state.symbol)
                 .font(.system(size: iconSize, weight: .semibold))
-                .foregroundStyle(iconColor(for: gate))
+                .foregroundStyle(state.color)
             Text(gate.name)
                 .font(nameFont)
                 .foregroundStyle(.primary)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.75)
-            if let community = gate.communityName {
+            if let status = state.statusText {
+                Text(status)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(state.color)
+                    .lineLimit(1)
+            } else if let community = gate.communityName {
                 Text(community)
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(.secondary)
@@ -170,18 +170,18 @@ private struct OpenGateWidgetView: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.92))
+            RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
+                .fill(Color.openHomeSurface.opacity(0.92))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill((cardTint(for: gate) ?? .clear).opacity(cardTint(for: gate) == nil ? 0 : 0.18))
+                    RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
+                        .fill(state.color.opacity(state.tintOpacity))
                 }
                 .overlay {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.45), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
+                        .strokeBorder(state == .idle ? Color.white.opacity(0.45) : state.color.opacity(0.85), lineWidth: state == .idle ? 1 : 2)
                 }
         }
-        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous))
     }
 
     @ViewBuilder private var small: some View {
@@ -227,8 +227,9 @@ private struct OpenGateWidgetView: View {
     @ViewBuilder private var accessoryCircular: some View {
         if let gate = entry.gates.first {
             Button(intent: OpenGateIntent(gateID: gate.id)) {
-                Image(systemName: symbol(for: gate))
+                Image(systemName: state(for: gate).symbol)
                     .font(.title2.weight(.semibold))
+                    .foregroundStyle(state(for: gate).color)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
             }
@@ -246,14 +247,20 @@ private struct OpenGateWidgetView: View {
         if let gate = entry.gates.first {
             Button(intent: OpenGateIntent(gateID: gate.id)) {
                 HStack(spacing: 8) {
-                    Image(systemName: symbol(for: gate))
+                    Image(systemName: state(for: gate).symbol)
                         .font(.title3.weight(.semibold))
+                        .foregroundStyle(state(for: gate).color)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(gate.name)
                             .font(.headline)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                        if let community = gate.communityName {
+                        if let status = state(for: gate).statusText {
+                            Text(status)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(state(for: gate).color)
+                                .lineLimit(1)
+                        } else if let community = gate.communityName {
                             Text(community)
                                 .font(.caption)
                                 .lineLimit(1)
@@ -283,7 +290,7 @@ private struct OpenGateWidgetView: View {
         VStack(spacing: 6) {
             Image(systemName: "lock.fill")
                 .font(.title2.weight(.semibold))
-                .foregroundStyle(accent)
+                .foregroundStyle(Color.openHomeAccent)
             Text("打开 OpenHome")
                 .font(.headline.weight(.bold))
                 .foregroundStyle(.primary)
@@ -304,35 +311,24 @@ private struct OpenGateWidgetView: View {
         return outcome
     }
 
-    // Locked before opening, open lock for 30 seconds after a
-    // successful open, then back to locked (timeline entry at +30s).
-    private func symbol(for gate: GateWidgetGate) -> String {
-        recentOutcome(for: gate)?.status == .success ? "lock.open.fill" : "lock.fill"
-    }
-
-    private func iconColor(for gate: GateWidgetGate) -> Color {
+    // Card state from the shared outcome (task 703 slice B): opening
+    // is published the instant a tap is claimed, success/failure hold
+    // for 30 seconds, then back to idle (timeline entry at +30s).
+    private func state(for gate: GateWidgetGate) -> GateCardState {
         switch recentOutcome(for: gate)?.status {
-        case .success: .green
-        case .failure: .red
-        case nil: accent
-        }
-    }
-
-    /// Outcome tints the whole card, so success/failure reads at
-    /// a glance instead of only recoloring the small lock icon.
-    private func cardTint(for gate: GateWidgetGate) -> Color? {
-        switch recentOutcome(for: gate)?.status {
-        case .success: .green
-        case .failure: .red
-        case nil: nil
+        case .opening: .opening
+        case .success: .success
+        case .failure: .failure
+        case nil: .idle
         }
     }
 
     private func accessibilityStatus(for gate: GateWidgetGate) -> String {
-        switch recentOutcome(for: gate)?.status {
+        switch state(for: gate) {
+        case .opening: "开门中"
         case .success: "已打开"
         case .failure: "未成功，点按重试"
-        case nil: "已锁"
+        case .idle: "已锁"
         }
     }
 }

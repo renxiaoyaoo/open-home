@@ -20,7 +20,9 @@ test("browser and native clients ship the same mechanical unlock sound", () => {
   for (let offset = 0; offset + 1 < pcm.length; offset += 2) {
     const sample = pcm.readInt16LE(offset); peak = Math.max(peak, Math.abs(sample)); energy += sample * sample;
   }
-  assert.ok(peak > 6000 && Math.sqrt(energy / (pcm.length / 2)) > 300, "The latch must be audible, not a valid but silent WAV");
+  // Normalized to ~0.95 full scale (task 703: the latch was too
+  // quiet at peak 0.429); keep it loud but never clipping.
+  assert.ok(peak > 29000 && peak < 32767 && Math.sqrt(energy / (pcm.length / 2)) > 1500, "The latch must be loud (~0.95 peak) without clipping");
 });
 
 test("opening feedback stays silent until success and releases audio after the latch ends", async () => {
