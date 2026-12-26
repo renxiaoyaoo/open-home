@@ -182,6 +182,10 @@ final class GateFlowTests: XCTestCase {
         XCTAssertFalse(springboard.staticTexts["烘干中"].exists, "A completed activity must be removed after app restart")
         capture(springboard, "Finished dryer activity removed")
         XCUIDevice.shared.press(.home); app.activate()
+        // Task 710 slice B: account management lives inside the
+        // top-right unified menu, not as its own top-bar button.
+        app.buttons["连接管理"].tap()
+        XCTAssertTrue(app.buttons["账号管理"].waitForExistence(timeout: 5))
         app.buttons["账号管理"].tap()
         XCTAssertTrue(app.navigationBars["账号管理"].waitForExistence(timeout: 5))
         app.buttons["添加账号"].tap()

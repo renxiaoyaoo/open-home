@@ -223,6 +223,14 @@ extension Color {
             ? UIColor(red: 0.965, green: 0.816, blue: 0.392, alpha: 1) // #F6D064
             : UIColor(red: 0.561, green: 0.400, blue: 0.000, alpha: 1) // #8F6600
     })
+    /// Brand glyph colour (task 710 slice B): the icon's ink on the
+    /// light warm background, pure icon yellow on the dark one, so
+    /// the bare logo (no background shape) stays visible in both.
+    static let openHomeBrandGlyph = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.965, green: 0.816, blue: 0.392, alpha: 1) // #F6D064
+            : UIColor(red: 0.141, green: 0.137, blue: 0.141, alpha: 1) // #242324
+    })
     /// Filled-control colour: pure icon yellow in both modes.
     static let openHomeAccentFill = openHomeBrandYellow
     /// Text/icon colour on top of openHomeAccentFill (icon ink).
@@ -270,24 +278,49 @@ enum OpenHomeStyle {
     static let brandTitleFont = Font.headline.weight(.semibold)
 }
 
-/// 04 OH brand mark: icon-yellow rounded square with ink OH
-/// monogram, matching the app icon. Shared with the widget (703 D).
+/// Brand logo (task 710 slice B, Ren 2026-12-27: 左上角应该是
+/// logo 和 OpenHome，不要背景圆圈；小组件 logo 是图标上的图案，
+/// 而不是只有个 OH): the app icon's own glyph — roof chevron over
+/// OH — redrawn as vector paths from the icon asset's measured
+/// geometry (glyph bbox 676x610 in the 1024 icon; O ring and H
+/// stems 80 units, roof stroke 64), with no background square or
+/// circle behind it. `size` is the glyph width; height follows the
+/// icon's 610/676 aspect. Shared with the widget (703 D), so both
+/// surfaces show the same logo.
 struct OpenHomeBrandMark: View {
-    var size: CGFloat = 28
+    var size: CGFloat = 32
     var body: some View {
-        Text("OH")
-            .font(.system(size: size * 0.42, weight: .bold, design: .rounded))
-            .foregroundStyle(Color.openHomeInk)
-            .frame(width: size, height: size)
-            .background(Color.openHomeBrandYellow,
-                        in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-            .accessibilityHidden(true)
+        let u = size / 676
+        ZStack {
+            // Roof chevron.
+            Path { path in
+                path.move(to: CGPoint(x: 40 * u, y: 280 * u))
+                path.addLine(to: CGPoint(x: 338 * u, y: 42 * u))
+                path.addLine(to: CGPoint(x: 636 * u, y: 280 * u))
+            }
+            .stroke(Color.openHomeBrandGlyph,
+                    style: StrokeStyle(lineWidth: 64 * u, lineCap: .round, lineJoin: .round))
+            // O: ring centred (206, 450), outer diameter 320.
+            Circle()
+                .stroke(Color.openHomeBrandGlyph, lineWidth: 80 * u)
+                .frame(width: 240 * u, height: 240 * u)
+                .position(x: 206 * u, y: 450 * u)
+            // H: two 80-wide stems and the crossbar.
+            Path { path in
+                path.addRect(CGRect(x: 374 * u, y: 286 * u, width: 80 * u, height: 324 * u))
+                path.addRect(CGRect(x: 550 * u, y: 286 * u, width: 80 * u, height: 324 * u))
+                path.addRect(CGRect(x: 374 * u, y: 414 * u, width: 256 * u, height: 80 * u))
+            }
+            .fill(Color.openHomeBrandGlyph)
+        }
+        .frame(width: size, height: size * 610 / 676)
+        .accessibilityHidden(true)
     }
 }
 
 /// Brand header for the top-leading toolbar slot (703 slice C/D).
 struct OpenHomeBrandHeader: View {
-    var markSize: CGFloat = 28
+    var markSize: CGFloat = 32
     var body: some View {
         HStack(spacing: 8) {
             OpenHomeBrandMark(size: markSize)

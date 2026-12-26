@@ -88,17 +88,11 @@ struct RootView: View {
                 }
             }
         }
-        .confirmationDialog("退出当前账号？", isPresented: $confirmingDirectLogout, titleVisibility: .visible) {
-            Button("确认退出", role: .destructive) { try? model.signOutSelectedDirectProvider() }
-            Button("取消", role: .cancel) {}
-        } message: { Text(model.selectedModule.rawValue) }
-        .confirmationDialog("断开连接？", isPresented: $confirmingDisconnect, titleVisibility: .visible) {
-            Button("断开连接", role: .destructive) {
-                if model.connection?.mode == .center { Task { await model.disconnectCenter() } }
-                else { model.disconnect() }
-            }
-            Button("取消", role: .cancel) {}
-        } message: { Text("断开后需重新连接") }
+        // Task 710 slice B: the disconnect/logout confirmation
+        // dialogs live on ConnectionMenuView (the top-right menu
+        // button that triggers them), not on this root Group —
+        // attached here they had no source anchor and presented
+        // in the wrong place (Ren: 断开链接的弹窗位置不对).
         .task(id: "\(model.sessionRevision)-\(scenePhase)-\(model.enabledModules.contains(.living))") {
             guard scenePhase == .active, let dryer = model.dryerViewModel() else { return }
             await dryer.refresh(showLoading: dryer.snapshot == nil)
@@ -194,25 +188,41 @@ struct RootView: View {
     }
 
     @ToolbarContentBuilder private var moduleToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) { OpenHomeBrandHeader() }
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            if model.connection?.mode == .center {
-                Button("账号管理", systemImage: "person.crop.circle") { showingAccounts = true }
-            }
-            connectionMenu
-        }
+        OpenHomeBrandToolbarItem()
+        // Task 710 slice B (Ren: 账号管理收到右上角统一的菜单里):
+        // the trailing slot is the one unified menu only; account
+        // management is an item inside it, no longer a separate
+        // top-bar button. Same toolbar on every tab and on the
+        // no-modules page.
+        ToolbarItem(placement: .topBarTrailing) { connectionMenu }
     }
 
     private var connectionMenu: some View {
-        ConnectionMenuView(confirmingDisconnect: $confirmingDisconnect, confirmingDirectLogout: $confirmingDirectLogout)
+        ConnectionMenuView(confirmingDisconnect: $confirmingDisconnect, confirmingDirectLogout: $confirmingDirectLogout, showingAccounts: $showingAccounts)
     }
 
+}
+
+/// Top-leading brand item (task 710 slice B): logo glyph +
+/// OpenHome with no background circle — on iOS 26 the toolbar's
+/// shared glass background is hidden for this item so the brand
+/// sits bare on the bar, as Ren asked （不要背景圆圈）.
+private struct OpenHomeBrandToolbarItem: ToolbarContent {
+    var body: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarLeading) { OpenHomeBrandHeader() }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarLeading) { OpenHomeBrandHeader() }
+        }
+    }
 }
 
 private struct ConnectionMenuView: View {
     @Environment(AppModel.self) private var model
     @Binding var confirmingDisconnect: Bool
     @Binding var confirmingDirectLogout: Bool
+    @Binding var showingAccounts: Bool
     @State private var showingModuleSettings = false
     @State private var showingSelfTest = false
 
@@ -232,9 +242,9 @@ private struct ConnectionMenuView: View {
             } else if model.centerState == .revoked {
                 Label("连接已失效", systemImage: "exclamationmark.triangle")
             }
-            if model.connection?.mode == .direct {
-                Button(role: .destructive) { confirmingDirectLogout = true } label: {
-                    Label("退出账号", systemImage: "rectangle.portrait.and.arrow.right")
+            if model.connection?.mode == .center {
+                Button { showingAccounts = true } label: {
+                    Label("账号管理", systemImage: "person.crop.circle")
                 }
             }
             Button { showingSelfTest = true } label: {
@@ -243,12 +253,31 @@ private struct ConnectionMenuView: View {
             Button { showingModuleSettings = true } label: {
                 Label("管理模块", systemImage: "square.grid.2x2")
             }
+            if model.connection?.mode == .direct {
+                Button(role: .destructive) { confirmingDirectLogout = true } label: {
+                    Label("退出账号", systemImage: "rectangle.portrait.and.arrow.right")
+                }
+            }
             Button(role: .destructive) { confirmingDisconnect = true } label: {
                 Label("断开连接", systemImage: "rectangle.portrait.and.arrow.right")
             }
         } label: {
             Label("连接管理", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
         }
+        // Anchored to this menu button (task 710 slice B): the
+        // dialogs present from the top-right menu that triggered
+        // them instead of floating unanchored from the root view.
+        .confirmationDialog("退出当前账号？", isPresented: $confirmingDirectLogout, titleVisibility: .visible) {
+            Button("确认退出", role: .destructive) { try? model.signOutSelectedDirectProvider() }
+            Button("取消", role: .cancel) {}
+        } message: { Text(model.selectedModule.rawValue) }
+        .confirmationDialog("断开连接？", isPresented: $confirmingDisconnect, titleVisibility: .visible) {
+            Button("断开连接", role: .destructive) {
+                if model.connection?.mode == .center { Task { await model.disconnectCenter() } }
+                else { model.disconnect() }
+            }
+            Button("取消", role: .cancel) {}
+        } message: { Text("断开后需重新连接") }
         .sheet(isPresented: $showingSelfTest) { OpenHomeSelfTestView().environment(model) }
         .sheet(isPresented: $showingModuleSettings) { ModuleManagementView() }
     }
@@ -368,7 +397,7 @@ private struct ConnectionSetupView: View {
         .openHomeFormBackground()
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarLeading) { OpenHomeBrandHeader() } }
+        .toolbar { OpenHomeBrandToolbarItem() }
         .onAppear { directProviders = model.directProviders.installed }
         .sheet(isPresented: $showingScanner) {
             ZStack(alignment: .topTrailing) {
