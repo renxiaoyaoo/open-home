@@ -231,6 +231,35 @@ extension Color {
             ? UIColor(red: 0.965, green: 0.816, blue: 0.392, alpha: 1) // #F6D064
             : UIColor(red: 0.141, green: 0.137, blue: 0.141, alpha: 1) // #242324
     })
+    /// Success/failure gate-card colours (build24 feedback, Ren
+    /// 2026-12-27: 门禁的绿色太深了，开门成功的锁图标根本看不清).
+    /// Root cause: the medallion was system green at 0.90 opacity
+    /// with the lock glyph in the same green (1.0:1). Now the fill
+    /// is a light green and the glyph/status/ring a deep green:
+    /// #0F6B34 on #C9F2D4 is 5.4:1 in light mode, #5BD97E on
+    /// #1E4630 is 5.9:1 in dark mode. Failure had the same
+    /// red-on-red defect and gets the analogous pair (5.0:1 /
+    /// 5.9:1).
+    static let openHomeSuccessFill = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.118, green: 0.275, blue: 0.188, alpha: 1) // #1E4630
+            : UIColor(red: 0.788, green: 0.949, blue: 0.831, alpha: 1) // #C9F2D4
+    })
+    static let openHomeSuccessForeground = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.357, green: 0.851, blue: 0.494, alpha: 1) // #5BD97E
+            : UIColor(red: 0.059, green: 0.420, blue: 0.204, alpha: 1) // #0F6B34
+    })
+    static let openHomeFailureFill = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.290, green: 0.137, blue: 0.125, alpha: 1) // #4A2320
+            : UIColor(red: 0.984, green: 0.851, blue: 0.827, alpha: 1) // #FBD9D3
+    })
+    static let openHomeFailureForeground = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 1.000, green: 0.541, blue: 0.478, alpha: 1) // #FF8A7A
+            : UIColor(red: 0.706, green: 0.137, blue: 0.094, alpha: 1) // #B42318
+    })
     /// Filled-control colour: pure icon yellow in both modes.
     static let openHomeAccentFill = openHomeBrandYellow
     /// Text/icon colour on top of openHomeAccentFill (icon ink).
@@ -324,8 +353,18 @@ struct OpenHomeBrandHeader: View {
     var body: some View {
         HStack(spacing: 8) {
             OpenHomeBrandMark(size: markSize)
-            Text("OpenHome").font(OpenHomeStyle.brandTitleFont)
+            // Build24 feedback (Ren 2026-12-27: app左上角logo后的
+            // openhome只剩一点点): the toolbar leading slot was
+            // compressing the brand text. Never truncate it: one
+            // line, fixed intrinsic width, layout priority over the
+            // (empty) principal title.
+            Text("OpenHome")
+                .font(OpenHomeStyle.brandTitleFont)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(1)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("OpenHome")
     }
@@ -338,24 +377,42 @@ enum GateCardState: Equatable {
 
     static let cornerRadius: CGFloat = 20
 
+    /// Foreground colour for status text, ring and check/x icon:
+    /// deep green/red in the terminal states so they read on the
+    /// light fills below (build24 feedback).
     var color: Color {
         switch self {
         case .idle, .opening: .openHomeAccent
-        case .success: .green
-        case .failure: .red
+        case .success: .openHomeSuccessForeground
+        case .failure: .openHomeFailureForeground
         }
     }
 
     /// Whole-card / medallion fill colour: pure icon yellow for
     /// idle/opening (the foreground `color` is deepened for text
-    /// contrast), semantic green/red for success/failure.
+    /// contrast), light green/red for success/failure (was system
+    /// green/red, too deep — Ren build24 feedback).
     var tintColor: Color {
         switch self {
         case .idle, .opening: .openHomeBrandYellow
-        case .success: .green
-        case .failure: .red
+        case .success: .openHomeSuccessFill
+        case .failure: .openHomeFailureFill
         }
     }
+
+    /// Lock medallion fill, opacity applied: brand yellow at
+    /// medallionOpacity for idle/opening, the full light
+    /// success/failure fill in terminal states.
+    var medallionColor: Color {
+        switch self {
+        case .idle, .opening: Color.openHomeBrandYellow.opacity(medallionOpacity)
+        case .success, .failure: tintColor
+        }
+    }
+
+    /// Lock glyph colour: always contrasts with medallionColor
+    /// (deep accent on yellow, deep green/red on the light fills).
+    var iconColor: Color { color }
 
     /// Whole-card tint strength; opening is the strongest so a tap is
     /// unmistakable even before the request returns. Raised in task
@@ -366,7 +423,9 @@ enum GateCardState: Equatable {
         switch self {
         case .idle: 0
         case .opening: 0.45
-        case .success, .failure: 0.34
+        // Light fills need more strength than the old deep
+        // green/red to read as a state flood (build24 feedback).
+        case .success, .failure: 0.65
         }
     }
 

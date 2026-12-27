@@ -321,13 +321,13 @@ struct GateView: View {
                         HStack(spacing: 14) {
                             ZStack {
                                 Circle()
-                                    .fill(state.tintColor.opacity(state.medallionOpacity))
+                                    .fill(state.medallionColor)
                                     .frame(width: 54, height: 54)
                                 if state == .opening { ProgressView() }
                                 else {
                                     Image(systemName: state.symbol)
                                         .font(.title2.weight(.semibold))
-                                        .foregroundStyle(state.color)
+                                        .foregroundStyle(state.iconColor)
                                 }
                             }
                             VStack(alignment: .leading, spacing: 3) {

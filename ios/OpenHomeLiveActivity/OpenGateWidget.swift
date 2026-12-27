@@ -336,7 +336,7 @@ private struct OpenGateWidgetView: View {
         return VStack(spacing: 4) {
             ZStack {
                 Circle()
-                    .fill(state.tintColor.opacity(state.medallionOpacity))
+                    .fill(state.medallionColor)
                     .frame(width: iconSize + 22, height: iconSize + 22)
                 if state == .opening {
                     ProgressView()
@@ -344,7 +344,7 @@ private struct OpenGateWidgetView: View {
                 } else {
                     Image(systemName: state.symbol)
                         .font(.system(size: iconSize * 0.72, weight: .semibold))
-                        .foregroundStyle(state.color)
+                        .foregroundStyle(state.iconColor)
                 }
             }
             // Hierarchy (710 slice C, Ren item 6): gate name is the
