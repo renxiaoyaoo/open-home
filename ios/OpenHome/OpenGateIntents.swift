@@ -35,12 +35,20 @@ struct OpenGateIntent: AppIntent {
     init(gateID: String) { self.gateID = gateID }
 
     func perform() async throws -> some IntentResult {
+        .result(dialog: try await Self.open(gateID: gateID))
+    }
+
+    /// Shared open flow for the shortcut intent above and the widget
+    /// Toggle intent below (task 752): identical guard, feedback and
+    /// outcome publishing, only the entry differs. Returns the dialog
+    /// text to show.
+    static func open(gateID: String) async throws -> String {
         // Duplicate-tap guard (task 482): a repeat tap inside the
         // cooldown returns without calling the provider again.
         guard GateWidgetStore.beginOpen(gateID: gateID) else {
             await OpenHomeUnlockFeedback.rejected()
             let name = GateWidgetStore.gate(id: gateID)?.name ?? "门禁"
-            return .result(dialog: "已在打开\(name)，请勿重复点按")
+            return "已在打开\(name)，请勿重复点按"
         }
         // Same feedback as the app (task 703 slice B): beginOpen has
         // already published the opening card state; haptics/sound go
@@ -59,7 +67,7 @@ struct OpenGateIntent: AppIntent {
                     guard result.ok else { throw OpenHomeIntentError.openFailed(result.message) }
                     await OpenHomeUnlockFeedback.succeeded()
                     GateWidgetStore.saveOutcome(gateID: gateID, status: .success)
-                    return .result(dialog: "已开门：\(cached.name)")
+                    return "已开门：\(cached.name)"
                 } catch let error as APIError {
                     guard case .server(let status, _) = error, status == 404 else { throw error }
                 }
@@ -71,12 +79,53 @@ struct OpenGateIntent: AppIntent {
             guard result.ok else { throw OpenHomeIntentError.openFailed(result.message) }
             await OpenHomeUnlockFeedback.succeeded()
             GateWidgetStore.saveOutcome(gateID: gateID, status: .success)
-            return .result(dialog: "已开门：\(gate.name)")
+            return "已开门：\(gate.name)"
         } catch {
             await OpenHomeUnlockFeedback.failed()
             GateWidgetStore.saveOutcome(gateID: gateID, status: .failure)
             throw error
         }
+    }
+}
+
+/// Widget gate Toggle intent (task 752, Ren: 小组件门禁的按压反馈基本
+/// 没有，效果要跟 App 对齐). Route 1 of the alignment design: the
+/// widget gate card is a Toggle, so the system flips it the instant
+/// it is tapped — before this intent runs — and the flipped state
+/// renders the existing opening card (see GateToggleStyle in
+/// OpenGateWidget.swift). That is the press feedback; opening /
+/// success / failure looks, colours and durations are unchanged.
+/// Flipping on runs the exact same open flow as OpenGateIntent.
+/// Flipping off only happens on a repeat tap while already opening
+/// (the card is on then), so it is ignored: the in-flight open and
+/// its duplicate-tap guard own the state, nothing is cancelled.
+struct OpenGateToggleIntent: SetValueIntent {
+    static let title: LocalizedStringResource = "打开门禁"
+    static let description = IntentDescription("点按小组件门禁卡片打开指定门禁，按下即显示开门中。")
+#if DEBUG
+    static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+#else
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+#endif
+    static let openAppWhenRun = false
+    // Widget-only entry; the gate is fixed by the card tapped, so
+    // there is nothing meaningful to pick in Shortcuts.
+    static var isDiscoverable: Bool = false
+
+    @Parameter(title: "开门中") var value: Bool
+    @Parameter(title: "门禁") var gateID: String
+
+    init() { value = false; gateID = "" }
+    init(gateID: String) { value = false; self.gateID = gateID }
+
+    func perform() async throws -> some IntentResult {
+        // Flip-off is a repeat tap while opening: same dialog the
+        // duplicate-tap guard gives, and no provider call.
+        guard value else {
+            let name = GateWidgetStore.gate(id: gateID)?.name ?? "门禁"
+            return .result(dialog: "已在打开\(name)，请勿重复点按")
+        }
+        return .result(dialog: try await OpenGateIntent.open(gateID: gateID))
     }
 }
 
