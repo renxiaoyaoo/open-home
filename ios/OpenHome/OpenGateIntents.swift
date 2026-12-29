@@ -35,7 +35,7 @@ struct OpenGateIntent: AppIntent {
     init(gateID: String) { self.gateID = gateID }
 
     func perform() async throws -> some IntentResult {
-        .result(dialog: try await Self.open(gateID: gateID))
+        .result(dialog: IntentDialog(stringLiteral: try await Self.open(gateID: gateID)))
     }
 
     /// Shared open flow for the shortcut intent above and the widget
@@ -123,9 +123,9 @@ struct OpenGateToggleIntent: SetValueIntent {
         // duplicate-tap guard gives, and no provider call.
         guard value else {
             let name = GateWidgetStore.gate(id: gateID)?.name ?? "门禁"
-            return .result(dialog: "已在打开\(name)，请勿重复点按")
+            return .result(dialog: IntentDialog(stringLiteral: "已在打开\(name)，请勿重复点按"))
         }
-        return .result(dialog: try await OpenGateIntent.open(gateID: gateID))
+        return .result(dialog: IntentDialog(stringLiteral: try await OpenGateIntent.open(gateID: gateID)))
     }
 }
 

@@ -412,7 +412,7 @@ private struct OpenGateWidgetView: View {
             }
             .toggleStyle(GateToggleStyle { isOn in
                 let state = pressState(isOn: isOn, entryState: state(for: gate))
-                Image(systemName: state.symbol)
+                return Image(systemName: state.symbol)
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(state.color)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -435,7 +435,7 @@ private struct OpenGateWidgetView: View {
             }
             .toggleStyle(GateToggleStyle { isOn in
                 let state = pressState(isOn: isOn, entryState: state(for: gate))
-                HStack(spacing: 8) {
+                return HStack(spacing: 8) {
                     Image(systemName: state.symbol)
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(state.color)
