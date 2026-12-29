@@ -181,7 +181,7 @@ private struct OpenGateWidgetView: View {
                 LinearGradient(
                     colors: colorScheme == .dark
                         ? [Color(red: 0.165, green: 0.129, blue: 0.075), Color(red: 0.090, green: 0.078, blue: 0.063)] // #2A2113 -> #171410
-                        : [Color(red: 1.000, green: 0.965, blue: 0.871), Color(red: 0.984, green: 0.890, blue: 0.631)], // #FFF6DE -> #FBE3A1
+                        : [Color(red: 1.000, green: 0.992, blue: 0.965), Color(red: 1.000, green: 0.945, blue: 0.808)], // #FFFDF6 -> #FFF1CE (739 A淡奶油)
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )

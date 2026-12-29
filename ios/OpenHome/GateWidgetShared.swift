@@ -203,7 +203,7 @@ extension Color {
     // base) always paired with ink text like the icon itself; the
     // foreground accent is the same hue deepened to #8F6600 in
     // light mode so small text/icons stay readable on the warm
-    // background (contrast 4.8:1 on #FFF6DE; pure #F6D064 is
+    // background (contrast 5.1:1 on #FFFDF6; pure #F6D064 is
     // 1.4:1), and the pure brand yellow in dark mode (12.4:1 on
     // #171410). Ink on brand yellow is 10.5:1.
     static let openHomeBrandYellow = Color(red: 0.965, green: 0.816, blue: 0.392) // #F6D064
@@ -211,12 +211,12 @@ extension Color {
     static let openHomeBackground = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.090, green: 0.078, blue: 0.063, alpha: 1) // #171410
-            : UIColor(red: 1.000, green: 0.965, blue: 0.871, alpha: 1) // #FFF6DE
+            : UIColor(red: 1.000, green: 0.992, blue: 0.965, alpha: 1) // #FFFDF6 (739 A淡奶油, Ren 2026-12-28选定; build24 #FFF6DE太黄)
     })
     static let openHomeSurface = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.149, green: 0.129, blue: 0.102, alpha: 1) // #26211A
-            : UIColor(red: 1.000, green: 0.992, blue: 0.965, alpha: 1) // #FFFDF6
+            : UIColor(red: 1.000, green: 1.000, blue: 1.000, alpha: 1) // #FFFFFF (739: 背景改#FFFDF6后surface升纯白保卡片层级)
     })
     static let openHomeAccent = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
