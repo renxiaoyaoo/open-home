@@ -8,8 +8,8 @@ export function useFeatureActivation(feature: Feature, activeByDefault: boolean)
   const [active, setActive] = useState(activeByDefault);
   useEffect(() => {
     const update = () => {
-      const hash = window.location.hash;
-      setActive(hash ? hash === `#feature-${feature}-target` : activeByDefault);
+      const target = document.querySelector(".openhome-shell .feature-target:target");
+      setActive(target ? target.id === `feature-${feature}-target` : activeByDefault);
     };
     update();
     window.addEventListener("hashchange", update);
