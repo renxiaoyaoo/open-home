@@ -20,7 +20,7 @@ const modalStack: object[] = [];
 export function useModalDialog(onClose: () => void, active = true) {
   const dialogRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useEffect(() => { onCloseRef.current = onClose; });
 
   useEffect(() => {
     if (!active) return;
