@@ -435,7 +435,7 @@ private struct OpenGateWidgetView: View {
             }
             .toggleStyle(GateToggleStyle { isOn in
                 let state = state(for: gate)
-                let pressed = isPressed(isOn: isOn, entryState: state(for: gate))
+                let pressed = isPressed(isOn: isOn, entryState: state)
                 return Image(systemName: state.symbol)
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(state.color)
@@ -465,7 +465,7 @@ private struct OpenGateWidgetView: View {
             }
             .toggleStyle(GateToggleStyle { isOn in
                 let state = state(for: gate)
-                let pressed = isPressed(isOn: isOn, entryState: state(for: gate))
+                let pressed = isPressed(isOn: isOn, entryState: state)
                 return HStack(spacing: 8) {
                     Image(systemName: state.symbol)
                         .font(.title3.weight(.semibold))
