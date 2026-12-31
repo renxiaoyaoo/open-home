@@ -148,13 +148,19 @@ struct OpenGateWidget: Widget {
 // GateCardPressStyle (and glassEffect card) made the gate buttons
 // render nothing at all on device, so the widget showed no gates.
 // Do not reintroduce a custom ButtonStyle or glassEffect here.
-// Task 752 (Ren: 小组件门禁按压反馈基本没有，要跟 App 对齐): the gate
+// Task 752 (Ren: 小组件门禁按压反馈基本没有，要跟 App 对齐；
+// 2027-01-01 看设计图批准：按下立即要有反馈并禁止再按): the gate
 // card is a Toggle instead of a Button. The system flips a widget
 // Toggle the instant it is tapped, before the intent runs, and
-// GateToggleStyle renders that flipped state as the existing
-// opening card — press feedback identical to the app's opening
-// state, with no new colour/state/mechanism. The style only picks
-// which existing card state to draw; it is not a press style.
+// GateToggleStyle renders that flipped position with the app's
+// press-down look (GateCardPressStyle: brand-yellow flood 0.55,
+// 4pt accent ring, scale 0.94, lock glyph unchanged) until the
+// published opening state arrives and the existing opening card
+// takes over. Opening/success/failure looks, colours and durations
+// are unchanged; repeat taps while opening/success never flip the
+// card back or re-run the open (flip-off is ignored by the intent,
+// success repeats hit the beginOpen cooldown). No new colour or
+// state; the style only picks which existing look to draw.
 
 private struct OpenGateWidgetView: View {
     @Environment(\.widgetFamily) private var family
@@ -260,7 +266,8 @@ private struct OpenGateWidgetView: View {
                             Text(gate.name)
                         }
                         .toggleStyle(GateToggleStyle { isOn in
-                            gateCard(gate, state: pressState(isOn: isOn, entryState: state(for: gate)),
+                            gateCard(gate, state: state(for: gate),
+                                     pressed: isPressed(isOn: isOn, entryState: state(for: gate)),
                                      iconSize: gateLimit == 1 ? 28 : 22,
                                      nameFont: gateLimit == 1 ? .title3.weight(.heavy) : .subheadline.weight(.heavy))
                         })
@@ -341,7 +348,7 @@ private struct OpenGateWidgetView: View {
     // light base with the medallion one shade deeper and a spinner
     // (Ren 2026-12-26: 开门中保持浅底）; success light green with
     // lock.open.fill, failure red (703 slice D v3 final).
-    private func gateCard(_ gate: GateWidgetGate, state: GateCardState, iconSize: CGFloat, nameFont: Font) -> some View {
+    private func gateCard(_ gate: GateWidgetGate, state: GateCardState, pressed: Bool, iconSize: CGFloat, nameFont: Font) -> some View {
         VStack(spacing: 4) {
             ZStack {
                 Circle()
@@ -400,6 +407,22 @@ private struct OpenGateWidgetView: View {
                 }
         }
         .contentShape(RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous))
+        // App press-down look (GateCardPressStyle tokens, task 752
+        // design approved 2027-01-01): whole-card brand-yellow flood
+        // 0.55 + 4pt accent ring + shrink to 0.94, drawn over the
+        // unchanged idle/failure card the instant the Toggle flips,
+        // before the opening state is published.
+        .overlay {
+            if pressed {
+                RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
+                    .fill(Color.openHomeBrandYellow.opacity(0.55))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
+                            .strokeBorder(Color.openHomeAccent, lineWidth: 4)
+                    }
+            }
+        }
+        .scaleEffect(pressed ? 0.94 : 1)
     }
 
     // Lock-screen accessory stays a single-door direct open (the
@@ -411,11 +434,18 @@ private struct OpenGateWidgetView: View {
                 Text(gate.name)
             }
             .toggleStyle(GateToggleStyle { isOn in
-                let state = pressState(isOn: isOn, entryState: state(for: gate))
+                let state = state(for: gate)
+                let pressed = isPressed(isOn: isOn, entryState: state(for: gate))
                 return Image(systemName: state.symbol)
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(state.color)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background {
+                        if pressed {
+                            Circle().fill(Color.openHomeBrandYellow.opacity(0.55))
+                        }
+                    }
+                    .scaleEffect(pressed ? 0.94 : 1)
                     .contentShape(Rectangle())
             })
             .accessibilityLabel("打开\(gate.name)")
@@ -434,7 +464,8 @@ private struct OpenGateWidgetView: View {
                 Text(gate.name)
             }
             .toggleStyle(GateToggleStyle { isOn in
-                let state = pressState(isOn: isOn, entryState: state(for: gate))
+                let state = state(for: gate)
+                let pressed = isPressed(isOn: isOn, entryState: state(for: gate))
                 return HStack(spacing: 8) {
                     Image(systemName: state.symbol)
                         .font(.title3.weight(.semibold))
@@ -462,6 +493,17 @@ private struct OpenGateWidgetView: View {
                     Spacer(minLength: 0)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .background {
+                    if pressed {
+                        RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
+                            .fill(Color.openHomeBrandYellow.opacity(0.55))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: GateCardState.cornerRadius, style: .continuous)
+                                    .strokeBorder(Color.openHomeAccent, lineWidth: 4)
+                            }
+                    }
+                }
+                .scaleEffect(pressed ? 0.94 : 1)
                 .contentShape(Rectangle())
             })
             .accessibilityLabel("打开\(gate.name)")
@@ -522,18 +564,20 @@ private struct OpenGateWidgetView: View {
         }
     }
 
-    /// Card state to draw for a Toggle in a given flipped position
-    /// (task 752). Tapping flips the Toggle on before the intent
-    /// runs, so on = opening straight away, exactly the app's
-    /// opening card. Success is never overwritten by a repeat tap
-    /// (the app keeps 已开门 and rejects the duplicate); a repeat tap
-    /// while opening flips off but the entry still says opening, so
-    /// the card stays opening until success/failure lands. Failure
-    /// + on is a retry tap, so it shows opening too.
-    private func pressState(isOn: Bool, entryState: GateCardState) -> GateCardState {
-        if entryState == .success { return .success }
-        if isOn || entryState == .opening { return .opening }
-        return entryState
+    /// Press-down look is showing (task 752, design approved
+    /// 2027-01-01): tapping flips the Toggle on before the intent
+    /// runs, so on + entry not yet opening draws the app's
+    /// press-down look over the unchanged idle/failure card, and
+    /// once the intent publishes opening the existing opening card
+    /// takes over. The entry state always wins for the card state
+    /// itself: success is never overwritten by a repeat tap (the
+    /// beginOpen cooldown rejects the duplicate) and a repeat tap
+    /// while opening flips off but the entry still says opening,
+    /// so the card stays opening. Opening and success never show
+    /// the press look, so a repeat tap in those states changes
+    /// nothing on screen (禁止再按).
+    private func isPressed(isOn: Bool, entryState: GateCardState) -> Bool {
+        isOn && entryState != .opening && entryState != .success
     }
 
     private func accessibilityStatus(for gate: GateWidgetGate) -> String {
@@ -549,9 +593,10 @@ private struct OpenGateWidgetView: View {
 /// Toggle style that draws the gate card for the Toggle's flipped
 /// position (task 752). The system pre-renders both positions and
 /// swaps instantly on tap, before OpenGateToggleIntent runs, so the
-/// on position showing the opening card is the press feedback. The
-/// Toggle's own label is not drawn — the card is the label, same
-/// layout and tokens as before; accessibility is set on the Toggle.
+/// on position showing the app's press-down look is the immediate
+/// press feedback. The Toggle's own label is not drawn, the card
+/// is the label, same layout and tokens as before; accessibility
+/// is set on the Toggle.
 private struct GateToggleStyle<Content: View>: ToggleStyle {
     let content: (Bool) -> Content
 
