@@ -47,9 +47,20 @@ struct OpenGateIntent: AppIntent {
         // cooldown returns without calling the provider again.
         guard GateWidgetStore.beginOpen(gateID: gateID) else {
             await OpenHomeUnlockFeedback.rejected()
+            // Task 752: never reject silently. Re-publish the current
+            // state so the card visibly stays opening/success instead
+            // of flipping back to idle with no explanation (build 27
+            // Ren: 点了变黄然后就恢复了，门也好像没开).
+            if let outcome = GateWidgetStore.loadOutcome(), outcome.gateID == gateID {
+                GateWidgetStore.saveOutcome(gateID: gateID, status: outcome.status)
+            } else {
+                GateWidgetStore.saveOutcome(gateID: gateID, status: .opening)
+            }
+            GateWidgetStore.saveIntentLog("open rejected by cooldown gate=\(gateID)")
             let name = GateWidgetStore.gate(id: gateID)?.name ?? "门禁"
             return "已在打开\(name)，请勿重复点按"
         }
+        GateWidgetStore.saveIntentLog("open begin gate=\(gateID)")
         // Same feedback as the app (task 703 slice B): beginOpen has
         // already published the opening card state; haptics/sound go
         // through the shared implementation. The system may suppress
@@ -83,6 +94,7 @@ struct OpenGateIntent: AppIntent {
         } catch {
             await OpenHomeUnlockFeedback.failed()
             GateWidgetStore.saveOutcome(gateID: gateID, status: .failure)
+            GateWidgetStore.saveIntentLog("open failed gate=\(gateID) error=\(error.localizedDescription)")
             throw error
         }
     }
@@ -96,9 +108,12 @@ struct OpenGateIntent: AppIntent {
 /// OpenGateWidget.swift). That is the press feedback; opening /
 /// success / failure looks, colours and durations are unchanged.
 /// Flipping on runs the exact same open flow as OpenGateIntent.
-/// Flipping off only happens on a repeat tap while already opening
-/// (the card is on then), so it is ignored: the in-flight open and
-/// its duplicate-tap guard own the state, nothing is cancelled.
+/// Flipping off while an open is in flight (or just succeeded) is
+/// ignored: that open and its duplicate-tap guard own the state,
+/// nothing is cancelled. A flip-off with no in-flight outcome is
+/// treated as an open tap (build 28, task 752): build 27 dropped
+/// such a tap silently — card flashed the press look, restored,
+/// door never opened.
 struct OpenGateToggleIntent: SetValueIntent {
     static let title: LocalizedStringResource = "打开门禁"
     static let description = IntentDescription("点按小组件门禁卡片打开指定门禁，按下即显示开门中。")
@@ -119,13 +134,35 @@ struct OpenGateToggleIntent: SetValueIntent {
     init(gateID: String) { value = false; self.gateID = gateID }
 
     func perform() async throws -> some IntentResult {
-        // Flip-off is a repeat tap while opening: same dialog the
-        // duplicate-tap guard gives, and no provider call.
-        guard value else {
-            let name = GateWidgetStore.gate(id: gateID)?.name ?? "门禁"
-            return .result(dialog: IntentDialog(stringLiteral: "已在打开\(name)，请勿重复点按"))
+        GateWidgetStore.saveIntentLog("toggle perform value=\(value) gate=\(gateID)")
+        if !value {
+            // Flip-off is only a repeat tap while a previous open is
+            // still in flight or has just succeeded: ignore it, the
+            // in-flight open owns the state (禁止再按). With no such
+            // outcome the tap came from idle and the system delivered
+            // value=false anyway — build 27 silently restored the
+            // card and never opened (Ren 2027-01-01). Treat that as
+            // the open tap it was instead of dropping it.
+            if let outcome = GateWidgetStore.loadOutcome(), outcome.gateID == gateID,
+               outcome.status != .failure,
+               Date().timeIntervalSince(outcome.date) < 30 {
+                GateWidgetStore.saveIntentLog("toggle flip-off ignored status=\(outcome.status.rawValue)")
+                let name = GateWidgetStore.gate(id: gateID)?.name ?? "门禁"
+                return .result(dialog: IntentDialog(stringLiteral: "已在打开\(name)，请勿重复点按"))
+            }
+            GateWidgetStore.saveIntentLog("toggle flip-off with no in-flight open; treating as open tap")
         }
-        return .result(dialog: IntentDialog(stringLiteral: try await OpenGateIntent.open(gateID: gateID)))
+        do {
+            let text = try await OpenGateIntent.open(gateID: gateID)
+            GateWidgetStore.saveIntentLog("toggle open ok: \(text)")
+            return .result(dialog: IntentDialog(stringLiteral: text))
+        } catch {
+            // open() has already published the failure card state;
+            // return the failure as a dialog instead of throwing so
+            // the tap never ends in a silent restore.
+            GateWidgetStore.saveIntentLog("toggle open failed: \(error.localizedDescription)")
+            return .result(dialog: IntentDialog(stringLiteral: "开门失败：\(error.localizedDescription)"))
+        }
     }
 }
 

@@ -27,6 +27,7 @@ enum GateWidgetStore {
     private static let gatesKey = "gateWidget.gates.v1"
     private static let outcomeKey = "gateWidget.outcome.v1"
     private static let attemptPrefix = "gateWidget.attempt.v1."
+    private static let intentLogKey = "gateWidget.intentLog.v1"
 
     // Full: App Group suite. Free: .standard only (an unentitled suite
     // would be a per-process container the widget cannot see); the
@@ -163,6 +164,26 @@ enum GateWidgetStore {
         return attempt.key
     }
 
+    /// Task 752 diagnostic: last widget-intent events (perform entry,
+    /// flip-off handling, cooldown rejection, open result), newest
+    /// last, capped at 8 lines. Shared through the keychain so the
+    /// app self-test report (diagnostic() below) shows what the
+    /// widget intent actually did on the last tap — build 27's
+    /// "pressed yellow, then silently restored, door did not open"
+    /// left no evidence of whether perform ran at all.
+    static func saveIntentLog(_ message: String) {
+        let line = "\(ISO8601DateFormatter().string(from: Date())) \(message)"
+        var lines = loadIntentLog()?.split(separator: "\n").map(String.init) ?? []
+        lines.append(line)
+        let text = lines.suffix(8).joined(separator: "\n")
+        store(Data(text.utf8), forKey: intentLogKey)
+    }
+
+    static func loadIntentLog() -> String? {
+        guard let data = storedData(forKey: intentLogKey) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
     /// Task 431 diagnostic: build flavour, is the App Group container
     /// reachable (Free now carries the entitlement too), and how many
     /// gates are in the shared cache right now?
@@ -175,7 +196,7 @@ enum GateWidgetStore {
         let container = FileManager.default
             .containerURL(forSecurityApplicationGroupIdentifier: "group.org.openhome.app")
         let keychainGates = (try? keychain.read(account: gatesKey)) != nil
-        return "build=\(flavour) appGroupContainer=\(container != nil ? "ok" : "nil") keychainGates=\(keychainGates ? "ok" : "nil") cachedGates=\(loadGates().count)"
+        return "build=\(flavour) appGroupContainer=\(container != nil ? "ok" : "nil") keychainGates=\(keychainGates ? "ok" : "nil") cachedGates=\(loadGates().count) lastIntent=[\(loadIntentLog() ?? "none")]"
     }
 
     static func clear() {
