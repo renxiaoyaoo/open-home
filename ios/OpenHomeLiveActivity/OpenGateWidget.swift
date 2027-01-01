@@ -423,6 +423,7 @@ private struct OpenGateWidgetView: View {
             }
         }
         .scaleEffect(pressed ? 0.94 : 1)
+        .animation(.easeOut(duration: 0.08), value: pressed)
     }
 
     // Lock-screen accessory stays a single-door direct open (the
@@ -446,6 +447,7 @@ private struct OpenGateWidgetView: View {
                         }
                     }
                     .scaleEffect(pressed ? 0.94 : 1)
+        .animation(.easeOut(duration: 0.08), value: pressed)
                     .contentShape(Rectangle())
             })
             .accessibilityLabel("打开\(gate.name)")
@@ -504,6 +506,7 @@ private struct OpenGateWidgetView: View {
                     }
                 }
                 .scaleEffect(pressed ? 0.94 : 1)
+        .animation(.easeOut(duration: 0.08), value: pressed)
                 .contentShape(Rectangle())
             })
             .accessibilityLabel("打开\(gate.name)")
@@ -577,7 +580,7 @@ private struct OpenGateWidgetView: View {
     /// the press look, so a repeat tap in those states changes
     /// nothing on screen (禁止再按).
     private func isPressed(isOn: Bool, entryState: GateCardState) -> Bool {
-        isOn && entryState != .opening && entryState != .success
+        isOn && entryState != .success
     }
 
     private func accessibilityStatus(for gate: GateWidgetGate) -> String {

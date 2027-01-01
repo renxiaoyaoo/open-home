@@ -141,6 +141,19 @@ final class GateViewModel {
         return date.timeIntervalSince(failed) < 30
     }
 
+    /// Shared outcome published by the widget intent (task 752,
+    /// Ren 2027-01-01: widget opening state must sync to the app,
+    /// not only app -> widget). Same 30s window as the widget.
+    func sharedState(_ resource: GateResource, at date: Date = Date()) -> GateCardState? {
+        guard let outcome = GateWidgetStore.loadOutcome(), outcome.gateID == resource.id,
+              date.timeIntervalSince(outcome.date) < 30 else { return nil }
+        switch outcome.status {
+        case .opening: return .opening
+        case .success: return .success
+        case .failure: return .failure
+        }
+    }
+
     func showPassword(_ resource: GateResource) async {
         guard busyID == nil, passwordBusyID == nil else { return }
         passwordBusyID = resource.id; defer { passwordBusyID = nil }
@@ -315,9 +328,10 @@ struct GateView: View {
             HStack(spacing: 10) {
                 Button { Task { await model.open(resource) } } label: {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        let state: GateCardState = model.openingID == resource.id ? .opening
-                            : model.isOpened(resource, at: context.date) ? .success
-                            : model.isFailed(resource, at: context.date) ? .failure : .idle
+                        let shared = model.sharedState(resource, at: context.date)
+                        let state: GateCardState = model.openingID == resource.id || shared == .opening ? .opening
+                            : model.isOpened(resource, at: context.date) || shared == .success ? .success
+                            : model.isFailed(resource, at: context.date) || shared == .failure ? .failure : .idle
                         HStack(spacing: 14) {
                             ZStack {
                                 Circle()
