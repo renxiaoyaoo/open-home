@@ -376,11 +376,15 @@ private struct OpenGateWidgetView: View {
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
             if let status = state.statusText {
-                Text(status)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(state.color)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                HStack(spacing: 3) {
+                    Image(systemName: state == .success ? "checkmark.circle.fill" : state == .failure ? "xmark.circle.fill" : "ellipsis.circle.fill")
+                        .font(.caption.weight(.bold))
+                    Text(status)
+                        .font(.caption.weight(.bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .foregroundStyle(state.color)
             } else if let community = gate.communityName {
                 Text(community)
                     .font(.caption2)
@@ -437,9 +441,16 @@ private struct OpenGateWidgetView: View {
             .toggleStyle(GateToggleStyle { isOn in
                 let state = state(for: gate)
                 let pressed = isPressed(isOn: isOn, entryState: state)
-                return Image(systemName: state.symbol)
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(state.color)
+                return Group {
+                    if state == .opening {
+                        ProgressView()
+                            .tint(Color.openHomeAccent)
+                    } else {
+                        Image(systemName: state.symbol)
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(state.color)
+                    }
+                }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background {
                         if pressed {
@@ -568,19 +579,26 @@ private struct OpenGateWidgetView: View {
     }
 
     /// Press-down look is showing (task 752, design approved
-    /// 2027-01-01): tapping flips the Toggle on before the intent
-    /// runs, so on + entry not yet opening draws the app's
-    /// press-down look over the unchanged idle/failure card, and
-    /// once the intent publishes opening the existing opening card
-    /// takes over. The entry state always wins for the card state
-    /// itself: success is never overwritten by a repeat tap (the
-    /// beginOpen cooldown rejects the duplicate) and a repeat tap
-    /// while opening flips off but the entry still says opening,
-    /// so the card stays opening. Opening and success never show
-    /// the press look, so a repeat tap in those states changes
-    /// nothing on screen (禁止再按).
+    /// 2027-01-01; sequence aligned to the app after Ren's build29
+    /// retest 19:13 CST: 动效没对齐、开门中状态呢): tapping flips
+    /// the Toggle on before the intent runs, so on + entry still
+    /// idle/failure draws the app's press-down look (flood 0.55,
+    /// 4pt ring, scale 0.94) over the unchanged card — the app's
+    /// finger-down moment. The instant the intent publishes
+    /// opening, the press look comes off exactly like the app
+    /// releasing the press style, and the sustained opening card
+    /// (tint 0.45, 3pt ring, scale 1, spinner, 开门中…) shows
+    /// uncovered until success/failure replaces it. Build29 held
+    /// the press look over the whole opening, burying the spinner
+    /// and status under the flood. The entry state always wins
+    /// for the card state itself: success is never overwritten by
+    /// a repeat tap (the beginOpen cooldown rejects the
+    /// duplicate) and a repeat tap while opening flips off but
+    /// the entry still says opening, so the card stays opening.
+    /// Opening and success never show the press look, so a repeat
+    /// tap in those states changes nothing on screen (禁止再按).
     private func isPressed(isOn: Bool, entryState: GateCardState) -> Bool {
-        isOn && entryState != .success
+        isOn && (entryState == .idle || entryState == .failure)
     }
 
     private func accessibilityStatus(for gate: GateWidgetGate) -> String {
