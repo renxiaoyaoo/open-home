@@ -371,20 +371,32 @@ private struct OpenGateWidgetView: View {
             Text(gate.name)
                 .font(nameFont)
                 .foregroundStyle(.primary)
-                .lineLimit(2)
+                // One line while a status shows, so the status row
+                // below can never be squeezed/clipped out of the
+                // card (build31, Ren: 没有开门中的字).
+                .lineLimit(pressed || state.statusText != nil ? 1 : 2)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
-            if let status = state.statusText {
+            // Pressed = Toggle flipped, open in flight: show 开门中…
+            // already in this pre-rendered snapshot. The opening
+            // timeline entry published during perform may never
+            // render before success supersedes it (build30 Ren
+            // retest: 按下/变绿都对，唯缺开门中字）, so the flipped
+            // snapshot must carry the text for the whole opening.
+            // Same text/icon/colour as the App gateButton opening
+            // status row (GateCardState.opening.statusText).
+            if pressed || state.statusText != nil {
                 HStack(spacing: 3) {
-                    Image(systemName: state == .success ? "checkmark.circle.fill" : state == .failure ? "xmark.circle.fill" : "ellipsis.circle.fill")
-                        .font(.caption.weight(.bold))
-                    Text(status)
-                        .font(.caption.weight(.bold))
+                    Image(systemName: !pressed && state == .success ? "checkmark.circle.fill" : !pressed && state == .failure ? "xmark.circle.fill" : "ellipsis.circle.fill")
+                        .font(.footnote.weight(.bold))
+                    Text(pressed ? (GateCardState.opening.statusText ?? "开门中…") : (state.statusText ?? ""))
+                        .font(.footnote.weight(.bold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
-                .foregroundStyle(state.color)
+                .foregroundStyle(pressed ? GateCardState.opening.color : state.color)
+                .layoutPriority(1)
             } else if let community = gate.communityName {
                 Text(community)
                     .font(.caption2)
@@ -489,11 +501,12 @@ private struct OpenGateWidgetView: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .minimumScaleFactor(0.8)
-                        if let status = state.statusText {
-                            Text(status)
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(state.color)
+                        if pressed || state.statusText != nil {
+                            Text(pressed ? (GateCardState.opening.statusText ?? "开门中…") : (state.statusText ?? ""))
+                                .font(.footnote.weight(.bold))
+                                .foregroundStyle(pressed ? GateCardState.opening.color : state.color)
                                 .lineLimit(1)
+                                .layoutPriority(1)
                         } else if let community = gate.communityName {
                             Text(community)
                                 .font(.caption2)
